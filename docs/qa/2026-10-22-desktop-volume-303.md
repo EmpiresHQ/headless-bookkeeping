@@ -102,7 +102,7 @@ matrix used 9 link activations per width. These are automated interaction counts
 not human effort or reading time. Bank selection inspection used checkbox →
 line → Back, three activations, with no Book/Confirm submission.
 
-### Inbox position: measured separately, strict assertion remains unproven
+### Inbox position: original measurement failures and focused 1440 follow-up
 
 The main matrix's strict Inbox return assertion **failed at both widths**. Its
 programmatic scroll after a previous Back can be re-anchored by the intentional
@@ -119,7 +119,46 @@ an explicit 250 ms post-return observation pause**. These measurements establish
 retained object context, not exact pixel equality at viewport edges. A later
 wheel-based harness variant failed to obtain its focus predicate and produced no
 usable samples; it is archived, not passed. No additional product bug is claimed
-from those harness failures. Exact Inbox return-position acceptance remains unverified.
+from those harness failures. The focused 1440 follow-up below supersedes the
+1440 timeout; the original raw matrix is preserved unchanged.
+
+### Focused follow-up: 1440 Inbox return verified, no new product defect
+
+Only the remaining **1440×900 Inbox deep-return scenario** was re-run on
+2026-10-22, using **Node24.21.0**, existing Chromium/backend, the same 1000
+synthetic tasks and the already built fixed application. No environment setup,
+backend/native-addon changes, other screen scenarios or 1920 run were repeated.
+
+[inbox-1440-observe.cjs](issue-303/inbox-1440-observe.cjs) gives a trusted pointer
+click in blank space before each target scroll. This disarms the previous
+return anchor, as actual user scroll/pointer intent does. It then centers the
+row and records its geometry before click, at click capture and at history
+PUSH. All three snapshots agreed. After browser Back it samples row identity,
+focus, top and window scroll when 1000 rows exist, then approximately 100 and
+500 ms later. The actual sample timestamps are retained, not assumed exact.
+
+| Row rank / object | scrollY before and all return samples | top before and all return samples | Open / Back ready |
+| ----------------- | ------------------------------------- | --------------------------------- | ----------------- |
+| 5: document 596   | 444                                   | 406.25 px                         | 207 / 445 ms      |
+| 500: approval 251 | 53426                                 | 416.25 px                         | 156 / 432 ms      |
+| 990: approval 6   | 103894                                | 416.50 px                         | 240 / 378 ms      |
+
+**Observed result: the exact row is focused in all 9 return samples; Δtop = 0 px
+and ΔscrollY = 0 for all three objects.** The URL returns to `/inbox`, and the
+row count remains 1000. Raw evidence:
+[inbox-1440-observation.json](issue-303/inbox-1440-observation.json), with three
+`1440-inbox-return-*.png` screenshots. These are automated timings, not human
+reading or reconciliation times.
+
+The previous 1440 timeout does not confirm an Inbox defect: its pre-click
+programmatic scroll could be undone by the existing return-position guard,
+while the subsequent real click performed another scroll. The focused method
+records the actual departure and supplies the missing user intent. Earlier
+8 px boundary adjustments also match the explicit `MARGIN = 8` / `clampTop`
+behavior in `listPosition.ts`; they are not evidence of lost row context.
+No new Inbox linked issue or priority is proposed. The confirmed Bank selection
+defect remains tracked by #416 / PR #417. This follow-up does not convert the
+untested production, PDF or settlement workflows below into passes.
 
 ## Confirmed defect and focused fix
 
@@ -178,7 +217,9 @@ for reproduction and priority.
   cost, scanned-page legibility, document size or human reconciliation time.
   Adwaita fallback fonts were local, not macOS/Windows system fonts.
 - Real current production distribution is unavailable. **#303 is not certified
-  complete for production data or exact Inbox return geometry**. #303 remains open for this remaining verification.
+  complete for production data**. The focused 1440 Inbox return is verified above;
+  remaining production-data, document-reading and settlement limits still apply.
+  The decision to close #303 remains with the coordinator.
 
 Run from this worktree with fresh local data (do not run seed against an
 existing database). Install dependencies locally, build server/web, start Nest

@@ -1,0 +1,207 @@
+{
+  "started": "2026-10-22T08:42:56.970Z",
+  "node": "v24.21.0",
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "synthetic": true,
+  "rows": [
+    {
+      "index": 5,
+      "href": "/inbox/doc/596",
+      "before": {
+        "url": "/inbox",
+        "href": "/inbox/doc/596",
+        "rowCount": 1000,
+        "top": 406.25,
+        "height": 88.25,
+        "scrollY": 444,
+        "focused": false,
+        "activeHref": null
+      },
+      "click": {
+        "href": "/inbox/doc/596",
+        "top": 406.25,
+        "height": 88.25,
+        "scrollY": 444
+      },
+      "leave": {
+        "href": "/inbox/doc/596",
+        "top": 406.25,
+        "height": 88.25,
+        "scrollY": 444
+      },
+      "openMs": 207,
+      "readyMs": 445,
+      "samples": [
+        {
+          "elapsedMs": 445,
+          "url": "/inbox",
+          "href": "/inbox/doc/596",
+          "rowCount": 1000,
+          "top": 406.25,
+          "height": 88.25,
+          "scrollY": 444,
+          "focused": true,
+          "activeHref": "/inbox/doc/596"
+        },
+        {
+          "elapsedMs": 595,
+          "url": "/inbox",
+          "href": "/inbox/doc/596",
+          "rowCount": 1000,
+          "top": 406.25,
+          "height": 88.25,
+          "scrollY": 444,
+          "focused": true,
+          "activeHref": "/inbox/doc/596"
+        },
+        {
+          "elapsedMs": 1020,
+          "url": "/inbox",
+          "href": "/inbox/doc/596",
+          "rowCount": 1000,
+          "top": 406.25,
+          "height": 88.25,
+          "scrollY": 444,
+          "focused": true,
+          "activeHref": "/inbox/doc/596"
+        }
+      ],
+      "deltaFromLeave": 0,
+      "focused": true
+    },
+    {
+      "index": 500,
+      "href": "/inbox/approval/251",
+      "before": {
+        "url": "/inbox",
+        "href": "/inbox/approval/251",
+        "rowCount": 1000,
+        "top": 416.25,
+        "height": 66.5,
+        "scrollY": 53426,
+        "focused": false,
+        "activeHref": null
+      },
+      "click": {
+        "href": "/inbox/approval/251",
+        "top": 416.25,
+        "height": 66.5,
+        "scrollY": 53426
+      },
+      "leave": {
+        "href": "/inbox/approval/251",
+        "top": 416.25,
+        "height": 66.5,
+        "scrollY": 53426
+      },
+      "openMs": 156,
+      "readyMs": 432,
+      "samples": [
+        {
+          "elapsedMs": 432,
+          "url": "/inbox",
+          "href": "/inbox/approval/251",
+          "rowCount": 1000,
+          "top": 416.25,
+          "height": 66.5,
+          "scrollY": 53426,
+          "focused": true,
+          "activeHref": "/inbox/approval/251"
+        },
+        {
+          "elapsedMs": 601,
+          "url": "/inbox",
+          "href": "/inbox/approval/251",
+          "rowCount": 1000,
+          "top": 416.25,
+          "height": 66.5,
+          "scrollY": 53426,
+          "focused": true,
+          "activeHref": "/inbox/approval/251"
+        },
+        {
+          "elapsedMs": 1080,
+          "url": "/inbox",
+          "href": "/inbox/approval/251",
+          "rowCount": 1000,
+          "top": 416.25,
+          "height": 66.5,
+          "scrollY": 53426,
+          "focused": true,
+          "activeHref": "/inbox/approval/251"
+        }
+      ],
+      "deltaFromLeave": 0,
+      "focused": true
+    },
+    {
+      "index": 990,
+      "href": "/inbox/approval/6",
+      "before": {
+        "url": "/inbox",
+        "href": "/inbox/approval/6",
+        "rowCount": 1000,
+        "top": 416.5,
+        "height": 66.5,
+        "scrollY": 103894,
+        "focused": false,
+        "activeHref": null
+      },
+      "click": {
+        "href": "/inbox/approval/6",
+        "top": 416.5,
+        "height": 66.5,
+        "scrollY": 103894
+      },
+      "leave": {
+        "href": "/inbox/approval/6",
+        "top": 416.5,
+        "height": 66.5,
+        "scrollY": 103894
+      },
+      "openMs": 240,
+      "readyMs": 378,
+      "samples": [
+        {
+          "elapsedMs": 378,
+          "url": "/inbox",
+          "href": "/inbox/approval/6",
+          "rowCount": 1000,
+          "top": 416.5,
+          "height": 66.5,
+          "scrollY": 103894,
+          "focused": true,
+          "activeHref": "/inbox/approval/6"
+        },
+        {
+          "elapsedMs": 518,
+          "url": "/inbox",
+          "href": "/inbox/approval/6",
+          "rowCount": 1000,
+          "top": 416.5,
+          "height": 66.5,
+          "scrollY": 103894,
+          "focused": true,
+          "activeHref": "/inbox/approval/6"
+        },
+        {
+          "elapsedMs": 958,
+          "url": "/inbox",
+          "href": "/inbox/approval/6",
+          "rowCount": 1000,
+          "top": 416.5,
+          "height": 66.5,
+          "scrollY": 103894,
+          "focused": true,
+          "activeHref": "/inbox/approval/6"
+        }
+      ],
+      "deltaFromLeave": 0,
+      "focused": true
+    }
+  ],
+  "browser": "153.0.8010.12"
+}
