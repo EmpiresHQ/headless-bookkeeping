@@ -15,6 +15,6 @@ async function bootstrap() {
   // so failed requests carry their exception details for observability.
   app.useGlobalInterceptors(new LoggerErrorInterceptor());
   setupSwagger(app);
-  await app.listen(process.env.PORT ?? 3000);
+  await app.listen(process.env.PORT ?? 3000, process.env.HOST ?? '0.0.0.0');
 }
 void bootstrap();

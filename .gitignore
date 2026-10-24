@@ -68,3 +68,4 @@ CLAUDE.md
 data/
 packages/*/dist/
 packages/server/coverage/
+.secrets/
