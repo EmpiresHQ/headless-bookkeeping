@@ -191,3 +191,24 @@ Validated 1440/390/320 px: combined register counts and type filters, document t
 original preview, posted-only ledger and old-route redirects. Also validated local
 posting stays in the document, correction drafts attach to its history, list filters
 survive returning from a record, and overview metrics open the correct document type.
+
+
+### Editing document facts
+
+Draft/pending document headers and the facts card now expose Edit directly. One form
+edits counterparty (search suggestions from snapshot names), invoice number, tax-point
+date, gross amount, VAT, currency and category. Saving does not require posting lines.
+Changes update the record, its source object and its cached draft together; the header,
+register, search and details reflect the same values. Counterparty changes only affect
+the local document; no entity is created or modified in HBK.
+
+Changed facts invalidate a pending approval and checked proposal. Changes to date,
+amount, VAT, currency or category clear the manual posting proposal with advance
+notice in the form. Posted documents use the same fields in a separate correction
+draft, with a required reason. The actual posted record and ledger remain unchanged.
+The correction draft retains all fields when reopened; applying it is still outside
+the prototype's supported actions.
+
+Checked desktop/390/320 px: counterparty/number/date/amount/VAT editing, invalid VAT
+rejection, updates in the register, pending approval invalidation, preservation of
+posted data and correction-draft reopening, and form overflow.
