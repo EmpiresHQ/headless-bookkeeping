@@ -212,3 +212,22 @@ the prototype's supported actions.
 Checked desktop/390/320 px: counterparty/number/date/amount/VAT editing, invalid VAT
 rejection, updates in the register, pending approval invalidation, preservation of
 posted data and correction-draft reopening, and form overflow.
+
+
+### Counterparty directory and creation
+
+Contacts uses the real 74-entity snapshot (including entities without documents), with
+search, role filter, ten-row pages and a detail view. Detail documents are matched by
+counterparty ID, not name. “All documents” applies an explicit ID filter in the shared
+register. The filter can be cleared independently of document type/status.
+
+New Counterparty is available in the directory and in the document editor. Fields:
+name, role, country, optional registry number, VAT number and email. Creation is local
+browser state only. The picker searches the directory and stores the selected ID.
+Creating/cancelling inside a document restores all unsaved document fields; creating
+also selects the new record. Duplicate name+country or known registry/VAT identifiers
+offer the existing record. No actual onboarding or entity mutation occurs in HBK.
+
+Validated 1440/390/320 px: list pagination, role/search filters, empty results, local
+creation, inline creation/cancellation preserving amounts, immediate selection, ID-based
+document links, duplicate rejection and horizontal overflow.

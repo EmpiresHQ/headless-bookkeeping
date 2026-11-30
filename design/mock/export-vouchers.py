@@ -11,14 +11,14 @@ objects={}
 for kind,group,key,prefix in [('purchase','expenses','expenses','p'),('sale','sales-invoices','invoices','s')]:
  rows=read(group,'get-expenses' if kind=='purchase' else 'get-invoices')[key]
  for r in rows:
-  obj=dict(id=prefix+str(r['id']),name=entities.get(r.get('supplier_id',r.get('customer_id')),'Не указан'),type=kind,voucherId=r.get('voucher_id'),status=r['status'],amount=r.get('effective_gross_amount',r['gross_amount'])/100,vat=r['vat_amount']/100,currency=r['currency'],category=r.get('category'),date=r['tax_point_date'],invoiceNumber=r.get('supplier_invoice_number',r.get('invoice_number')))
+  obj=dict(counterpartyId=r.get('supplier_id',r.get('customer_id')),id=prefix+str(r['id']),name=entities.get(r.get('supplier_id',r.get('customer_id')),'Не указан'),type=kind,voucherId=r.get('voucher_id'),status=r['status'],amount=r.get('effective_gross_amount',r['gross_amount'])/100,vat=r['vat_amount']/100,currency=r['currency'],category=r.get('category'),date=r['tax_point_date'],invoiceNumber=r.get('supplier_invoice_number',r.get('invoice_number')))
   objects[obj['id']]=obj
 snapshot.setdefault('voucherSourceHistory',[])
 for old in snapshot.get('voucherObjects',[]):
  if old.get('voucherId') and not any(h['record']==old['id'] and h['voucherId']==old['voucherId'] for h in snapshot['voucherSourceHistory']):snapshot['voucherSourceHistory'].append(dict(record=old['id'],voucherId=old['voucherId'],observedAt=snapshot.get('voucherCapturedAt',snapshot['capturedAt'])))
 for record in snapshot['records']:
  obj=objects.get(record['id'])
- if obj:record.update({k:obj[k] for k in ['voucherId','vat','status','amount','currency','date','category']})
+ if obj:record.update({k:obj[k] for k in ['counterpartyId','voucherId','vat','status','amount','currency','date','category']})
 headers=read('vouchers','get-vouchers')['vouchers']
 def fetch(v):
  d=read('vouchers','get-voucher',str(v['id']))
