@@ -167,3 +167,27 @@ reload restores the snapshot, including original approvals.
 Validated 1440/390/320 px: unified counts, draft filtering, exclusion from turnover,
 unbalanced rejection, check invalidation, draft→pending→mock-posted transitions,
 unchanged real voucher count and no page overflow.
+
+
+### Document-centered navigation (current design; supersedes unified voucher UI)
+
+Primary navigation is Overview, Documents, Bank, Reports, Contacts. Purchases and
+sales are **document types**, with independent workflow status filters. Their totals
+are shown separately in the combined register. Old purchase/sale links redirect to
+the document list with the appropriate type. List filters survive a detail round trip.
+
+Each `#/documents/:id` owns four tabs: Document, Entries, Payments, History/corrections.
+Original preview, draft editing/checking/local posting and correction drafts stay in
+this workspace. Posted entries are inspected in the Entries tab. Mock posting returns
+to the same document, not another queue. Correction drafts belong to their document.
+
+The secondary “Журнал проводок” link is a posted-ledger inspection tool, with no draft
+queue or approval actions. Its historical `#/vouchers` URL is retained; old draft URLs
+redirect into the relevant document. There are no separate Purchases/Sales/Vouchers
+primary work queues. Historical prototype descriptions above record earlier iterations.
+The synthetic `?data=demo` override is retired; the approved snapshot is always used.
+
+Validated 1440/390/320 px: combined register counts and type filters, document tabs,
+original preview, posted-only ledger and old-route redirects. Also validated local
+posting stays in the document, correction drafts attach to its history, list filters
+survive returning from a record, and overview metrics open the correct document type.

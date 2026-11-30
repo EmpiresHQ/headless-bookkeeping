@@ -56,7 +56,7 @@ let design='quiet';
 if(!DESIGN_DIRECTIONS.some(d=>d[0]===design))design='quiet';
 let variant=new URLSearchParams(location.search).get('variant') || 'A';
 if(!['A','B','C'].includes(variant))variant='A';
-const route=()=>{const p=location.hash.replace(/^#\/?/,'').split('/');return {page:p[0]||'overview',id:p[1]||null};};
+const route=()=>{const p=location.hash.replace(/^#\/?/,'').split('/');return {page:p[0]||'overview',id:p[1]||null,tab:p[2]||null};};
 let previousRoute=route(), detailOrigin=null;
 const itemBy=id=>items.find(x=>x.id===id);
 const txBy=id=>transactions.find(x=>x.id===id);
@@ -68,25 +68,25 @@ const unresolved=()=>transactions.filter(t=>remaining(t)>.005&&!t.disposition);
 const needs=()=>purchases().filter(x=>x.status!=='posted'||!x.doc);
 const total=a=>a.reduce((s,x)=>s+x.amount,0);
 const log=text=>events.unshift({text,time:'Только что · в этом макете'});
-const navItems=[['overview','grid','Обзор'],['purchases','file','Покупки'],['sales','arrow','Продажи'],['bank','bank','Банк'],['vouchers','file','Ваучеры'],['reports','chart','Отчётность'],['contacts','users','Контрагенты']];
-const titles={overview:'Обзор',purchases:'Покупки',sales:'Продажи',bank:'Банк',vouchers:'Ваучеры',reports:'Отчётность',contacts:'Контрагенты',settings:'Настройки',map:'Карта макета'};
+const navItems=[['overview','grid','Обзор'],['documents','file','Документы'],['bank','bank','Банк'],['reports','chart','Отчётность'],['contacts','users','Контрагенты']];
+const titles={overview:'Обзор',documents:'Документы',purchases:'Покупки',sales:'Продажи',bank:'Банк',vouchers:'Журнал проводок',reports:'Отчётность',contacts:'Контрагенты',settings:'Настройки',map:'Карта макета'};
 function navigate(page,id=''){detailTab='overview';selectedCandidates.clear();menuOpen=false;const hash='#/'+page+(id?'/'+id:'');if(location.hash===hash)render();else location.hash=hash;}
 function avatar(x){return `<span class="avatar" style="background:${x.color||'#e9edf5'}">${esc(x.initials||x.name.slice(0,2))}</span>`;}
 function render(){
  document.body.dataset.design=design;
- const r=route(); document.body.dataset.page=r.page; if(!titles[r.page]){navigate('overview');return;}
+ const r=route(); if(liveEnabled&&['purchases','sales'].includes(r.page)){documentType=r.page==='sales'?'sale':'purchase';history.replaceState(null,'','#/documents'+(r.id?'/'+r.id:''));render();return;}if(liveEnabled&&r.page==='vouchers'&&r.id&&(r.id.startsWith('draft-')||r.id.startsWith('correction-'))){const source=r.id.replace(/^(draft|correction)-/,'');history.replaceState(null,'','#/documents/'+source+'/'+(r.id.startsWith('correction-')?'history':'entries'));render();return;} document.body.dataset.page=r.page; if(!titles[r.page]){navigate('overview');return;}
  const taskCount=liveEnabled?liveTasks().reduce((n,x)=>n+x.count,0):needs().length+unresolved().length;
  $('#app').innerHTML=`<div class="layout"><div class="menu-shade ${menuOpen?'open':''}" data-action="menu"></div><aside class="sidebar ${menuOpen?'open':''}">
  <a href="#/overview" class="brand"><span class="mark">b</span>bookkeeping<span style="color:#6986e4">.</span></a>
  <div class="workspace"><span class="avatar">${liveEnabled?esc(liveState.organization[0]):'N'}</span><div><strong>${liveEnabled?esc(liveState.organization):'Northstar OÜ'}</strong><small>Эстония · EUR</small></div></div>
  <div class="nav-label">Рабочее пространство</div><nav>${navItems.map(([p,i,l])=>`<a href="#/${p}" class="navlink ${r.page===p?'active':''}" title="${l}" aria-label="${l}" ${r.page===p?'aria-current="page"':''}>${icon(i)}${l}${p==='overview'&&!liveEnabled&&taskCount?`<span class="count">${taskCount}</span>`:''}</a>`).join('')}</nav>
- <div class="sidebar-bottom"><a href="#/map" class="navlink ${r.page==='map'?'active':''}">${icon('map')}Карта макета</a><a href="#/settings" class="navlink ${r.page==='settings'?'active':''}">${icon('settings')}Настройки</a><div class="profile"><span class="avatar">${liveEnabled?'М':'АЛ'}</span><div>${liveEnabled?'Макет':'Алексей'}<small>${liveEnabled?'Снимок данных':'Владелец компании'}</small></div></div></div></aside>
+ <div class="sidebar-bottom"><a href="#/vouchers" class="navlink ${r.page==='vouchers'?'active':''}">${icon('file')}Журнал проводок</a><a href="#/map" class="navlink ${r.page==='map'?'active':''}">${icon('map')}Карта макета</a><a href="#/settings" class="navlink ${r.page==='settings'?'active':''}">${icon('settings')}Настройки</a><div class="profile"><span class="avatar">${liveEnabled?'М':'АЛ'}</span><div>${liveEnabled?'Макет':'Алексей'}<small>${liveEnabled?'Снимок данных':'Владелец компании'}</small></div></div></div></aside>
  <header class="topbar"><button class="round-btn mobile-menu" data-action="menu" aria-label="Открыть меню">${icon('menu')}</button><div class="crumb">${liveEnabled?esc(liveState.organization):'Northstar'} <span style="color:#c3cbd6;margin:0 10px">/</span> <b>${titles[r.page]}</b></div><div class="top-actions"><div class="search-wrap">${icon('search')}<input id="global-search" placeholder="Найти операцию…" aria-label="Поиск по всем операциям" autocomplete="off"><kbd>⌘ K</kbd><div id="search-results"></div></div><button class="round-btn mobile-only" data-action="mobile-search" aria-label="Поиск по всем операциям">${icon('search')}</button><button class="round-btn" data-action="activity" aria-label="Последние события">${icon('clock')}</button>${design==='form'?`<a href="#/settings" class="round-btn form-settings" aria-label="Настройки" title="Настройки">${icon('settings')}</a>`:''}<span class="avatar profile-icon">${liveEnabled?'М':'АЛ'}</span></div></header>
  <main class="main"><div class="prototype-note"><span><span class="version">DESIGN 02</span>Интерактивный макет · вымышленные данные</span><button class="text-link" data-action="reset">Сбросить сценарий</button></div>${pageContent(r)}${design==='quiet'?`<footer class="quiet-demo"><span>${liveEnabled?'Снимок HBK · '+liveDate(liveState.capturedAt)+' · изменения только в макете':'Макет · вымышленные данные'}</span><button class="text-link" data-action="reset">Сбросить</button></footer>`:''}</main>
  <nav class="mobile-nav" aria-label="Основные разделы">${navItems.slice(0,5).map(([p,i,l])=>`<a href="#/${p}" class="${r.page===p?'active':''}">${icon(i)}${l}</a>`).join('')}</nav>
  ${r.page==='overview'&&design==='classic'?`<div class="prototype-switcher" aria-label="Варианты главного экрана"><span>Вариант</span>${[['A','Рабочий стол'],['B','Очередь'],['C','Месяц']].map(([v,n])=>`<button data-variant="${v}" class="${variant===v?'active':''}" aria-pressed="${variant===v}">${v} · ${n}</button>`).join('')}</div>`:''}</div>`;
  closeOverlay(false);
- if(liveEnabled&&r.page==='vouchers'&&r.id&&(r.id.startsWith('draft-')||r.id.startsWith('correction-')))draftBalance();
+ if(liveEnabled&&r.page==='documents'&&r.id)draftBalance();
  if(!liveEnabled&&(r.page==='purchases'||r.page==='sales')&&r.id){const x=itemBy(r.id);if(x)showDetail(x);else notify('Эта запись не найдена в сценарии');}
 }
 function pageContent(r){if(liveEnabled)return livePage(r);switch(r.page){case 'overview':return overview();case 'purchases':case 'sales':return records(r.page);case 'bank':return bank(r.id);case 'reports':return reports();case 'contacts':return contacts();case 'settings':return settings();case 'map':return mapPage();}}
