@@ -1,0 +1,26 @@
+#!/usr/bin/env python3
+"""Read HBK through its CLI; export only display fields, never credentials or source files."""
+import json, subprocess, pathlib, datetime
+
+def read(*args):
+    return json.loads(subprocess.check_output(['hbk', *args]))
+
+org=read('organization','get-organization')
+entities={x['id']:x['name'] for x in read('entities','list')['entities']}
+expenses=read('expenses','get-expenses')['expenses']
+sales=read('sales-invoices','get-invoices')['invoices']
+statements=read('bank','list-statements')
+transactions={}; reconciliation={}
+for statement in statements:
+    for t in read('bank','list-transactions',str(statement['id'])): transactions[t['id']]=t
+    for r in read('reconciliation','get-statement-reconciliation',str(statement['id'])): reconciliation[r['bankTransactionId']]=r
+
+def record(x,kind):
+    return dict(id=('p' if kind=='purchase' else 's')+str(x['id']),name=entities.get(x.get('supplier_id',x.get('customer_id')),'Не указан'),amount=x.get('effective_gross_amount',x['gross_amount'])/100,currency=x['currency'],date=x['tax_point_date'],status=x['status'],doc=bool(x.get('document_id')),category=x.get('category','Продажа услуг'),reconciled=x.get('reconciled',False),type=kind)
+
+snapshot=dict(capturedAt=datetime.datetime.now(datetime.timezone.utc).isoformat(),organization=org['name'],currency=org['base_currency'],records=[record(x,'purchase') for x in expenses if not x.get('cancelled') and x['status']!='reversed']+[record(x,'sale') for x in sales if x['status']!='reversed'],bankThrough=max(s['end_date'] for s in statements),bank=[dict(id='t'+str(t['id']),name=t.get('counterparty_descriptor') or 'Банковская операция',date=t['transaction_date'],amount=t['amount']/100,currency=t['currency'],status=reconciliation.get(t['id'],{}).get('reconStatus','unknown'),remaining=reconciliation.get(t['id'],{}).get('remaining'),type='bank') for t in transactions.values()],approvals=[dict(id=x['id'],record=('p' if x['object_type']=='expense' else 's')+str(x['object_id'])) for x in read('admin','get-pending-approvals')],findings=[dict(id=x['id'],kind=x['finding_type'],reason=x.get('reason_type'),severity=x['severity']) for x in read('admin','get-open-findings')],periods=[dict(name=x['name'],status=x['status']) for x in read('reporting-periods','list')['reportingPeriods']])
+# Do not export tax IDs, IBANs, invoice numbers, raw descriptions, filenames, documents or credentials.
+p=pathlib.Path(__file__).with_name('snapshot.js')
+p.write_text('window.HBK_SNAPSHOT = '+json.dumps(snapshot,ensure_ascii=False)+';\n')
+p.chmod(0o600)
+print(json.dumps(dict(records=len(snapshot['records']),transactions=len(snapshot['bank']),approvals=len(snapshot['approvals']),findings=len(snapshot['findings']))))
