@@ -23,3 +23,33 @@ body[data-design="form"]{--ink:#24222f;--muted:#7f7a8d;--line:#ddd9e8;--bg:#f4f2
 .form-settings{display:grid}.mark{flex-shrink:0}[data-design="ledger"] .brand{font-size:17px;gap:6px}[data-design="ledger"] .mark{width:24px}
 @media(max-width:960px){.form-settings{display:none}}
 @media(max-width:700px){.signal-row{display:grid;grid-template-columns:31px minmax(0,1fr) auto;gap:7px 10px}.signal-row-icon{grid-row:1/3}.signal-row .grow{grid-column:2;grid-row:1}.signal-row-state{display:block;grid-column:2;grid-row:2}.signal-row>strong{grid-column:3;grid-row:1}.signal-row-state .badge{font-size:10px}}
+
+/* Calm, compact working dashboard. */
+body[data-design="quiet"]{--ink:#303531;--muted:#7b807c;--line:#e9ece9;--bg:#fff;--nav:#f8f9f7;--blue:#354c40;--blue-soft:#f0f4f1;--radius:8px;background:#fff}
+[data-design="quiet"] .layout{padding-left:210px}
+[data-design="quiet"] .sidebar{width:210px;background:#f8f9f7;color:#6b726c;border-right:1px solid var(--line);padding:28px 12px 20px}
+[data-design="quiet"] .brand{color:#343b35;font-size:18px;gap:8px;padding:0 10px 32px}
+[data-design="quiet"] .mark{background:#e8ede7;color:#49594b;width:25px;height:25px;font-size:18px;border-radius:6px}
+[data-design="quiet"] .workspace{background:none;border:0;padding:8px;margin-bottom:24px}
+[data-design="quiet"] .workspace strong{color:#414941}[data-design="quiet"] .workspace small,[data-design="quiet"] .sidebar-bottom small{color:#838b83}
+[data-design="quiet"] .nav-label{display:none}[data-design="quiet"] .navlink{min-height:42px;font-size:13px;gap:10px;padding:10px}
+[data-design="quiet"] .navlink.active,[data-design="quiet"] .navlink:hover{background:#eceedf80;color:#354b3a}
+[data-design="quiet"] .navlink .icon{width:18px;height:18px}[data-design="quiet"] .navlink .count{background:none;color:#788473;font-size:11px}
+[data-design="quiet"] .sidebar-bottom .profile{border-color:var(--line);font-size:13px}
+[data-design="quiet"] .avatar{background:#ecefea!important;color:#6c776a;border-radius:50%}
+[data-design="quiet"] .topbar{height:65px;border:0;padding:0 38px}
+[data-design="quiet"] .search-wrap input{background:#f8f9f7;font-size:13px}[data-design="quiet"] .round-btn{border:0}
+[data-design="quiet"] .main{max-width:1000px;padding:38px 48px 45px}
+[data-design="quiet"] .prototype-note{display:none}[data-design="quiet"] h1{font-size:28px;font-weight:550;letter-spacing:-.7px}
+[data-design="quiet"] h2{font-size:15px;font-weight:550;letter-spacing:0}
+[data-design="quiet"] .page-head{align-items:center;margin-bottom:40px}[data-design="quiet"] .page-head p{font-size:13px;margin-top:7px}
+[data-design="quiet"] .btn.primary{background:#354c40;border-color:#354c40}[data-design="quiet"] .btn.primary:hover{background:#263c30}
+[data-design="quiet"] .btn{font-size:13px;border-radius:6px}[data-design="quiet"] .panel{box-shadow:none}
+.quiet-numbers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px;padding-bottom:34px;border-bottom:1px solid var(--line);margin-bottom:34px}
+.quiet-numbers span,.quiet-numbers small{display:block;color:var(--muted);font-size:12px}.quiet-numbers strong{display:block;font-size:25px;font-weight:450;letter-spacing:-.7px;margin:9px 0 5px;font-variant-numeric:tabular-nums}.quiet-numbers small{font-size:11px}
+.quiet-tasks{margin-bottom:38px}.quiet-tasks h2{margin-bottom:14px}.quiet-task{display:flex;align-items:center;gap:16px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid #f0f2ef;padding:15px 0;font-size:14px;min-height:50px}.quiet-task:hover{background:#f8faf7}.quiet-task-count{margin-left:auto;color:#7e887d;font-size:13px}.quiet-task>.icon{width:15px;height:15px;color:#a0a89f}
+.quiet-recent .section-title{margin-bottom:8px}.quiet-recent .text-link{font-size:12px;display:inline-flex;align-items:center;gap:4px}.quiet-recent .text-link>.icon{width:14px}.quiet-recent .table th{display:none}.quiet-recent .table td{padding:16px 0}.quiet-recent .table td+td{padding-left:12px}.quiet-recent .table .merchant small{font-size:11px}.quiet-recent .badge{background:none;color:#7c857c;padding:0;font-size:11px}.quiet-recent .merchant .avatar{width:30px;height:30px;font-size:10px}.quiet-recent .table .number{font-size:13px}.quiet-period{display:flex;align-items:center;justify-content:space-between;gap:15px;border-top:1px solid var(--line);margin-top:24px;padding-top:22px;font-size:13px}.quiet-period>.icon{width:15px;color:#899184}.quiet-period .subtle{font-size:12px}
+.quiet-demo{margin-top:52px;display:flex;gap:16px;align-items:center;color:#8b9289;font-size:11px}.quiet-demo>span{margin-right:auto}.quiet-demo .text-link{font-size:11px;color:#7a8476}.quiet-options{display:grid;gap:12px}
+@media(max-width:960px){[data-design="quiet"] .layout{padding-left:0}[data-design="quiet"] .sidebar{width:240px}[data-design="quiet"] .main{padding-bottom:100px}[data-design="quiet"] .mobile-nav{background:#fff;border-color:var(--line)}[data-design="quiet"] .mobile-nav a.active{color:#354c40}}
+@media(max-width:700px){[data-design="quiet"] .topbar{height:58px;padding:0 18px}[data-design="quiet"] .main{padding:26px 22px 100px}[data-design="quiet"] .page-head{display:flex;align-items:flex-start;gap:16px;margin-bottom:30px}[data-design="quiet"] .page-head .actions{width:auto;margin:0}[data-design="quiet"] .page-head .actions .btn{flex:none;font-size:12px;min-height:38px;padding:8px 10px}[data-design="quiet"] h1{font-size:25px}.quiet-numbers{grid-template-columns:1fr 1fr;gap:22px;padding-bottom:26px;margin-bottom:28px}.quiet-numbers>div:first-child{grid-column:1/-1}.quiet-numbers>div:first-child strong{font-size:30px}.quiet-numbers strong{font-size:22px}.quiet-tasks{margin-bottom:28px}.quiet-task{font-size:13px;padding:14px 0}.quiet-recent .merchant b{font-size:13px}.quiet-recent .merchant small{max-width:180px}.quiet-period .subtle{display:block;margin-top:4px}.quiet-demo{flex-wrap:wrap;gap:12px;margin-top:35px}.quiet-demo>span{width:100%}.quiet-recent .table .merchant{gap:8px}}
+@media(max-width:360px){[data-design="quiet"] .main{padding-left:16px;padding-right:16px}[data-design="quiet"] .page-head .actions .btn .icon{display:none}.quiet-recent .merchant .avatar{display:none}.quiet-numbers strong{font-size:21px}}

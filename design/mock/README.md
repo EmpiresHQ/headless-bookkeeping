@@ -58,3 +58,13 @@ Tracking and feedback: [GitHub issue 428](https://github.com/EmpiresHQ/headless-
 Chromium walkthrough covered approval before matching, adding the remaining €248 to a partially matched payment, refusing an irrelevant suggestion, recording a bank fee, attaching a late receipt, posting drafts, closing the period and marking external filing. Additional checks covered mobile global search, return from purchase to its originating payment, manual draft creation and overview variants B/C.
 
 The main routes and a purchase dialog were checked at 320, 390, 768 and 1440 px, with no horizontal overflow or JavaScript exceptions. Desktop and phone screenshots were visually inspected. This is prototype QA, not verification of the production accounting rules.
+
+### Минимальный вариант · 30 ноября
+
+По умолчанию открывается `?design=quiet`: светлая навигация, три суммы без карточек,
+список незавершённых дел, три последние покупки и ссылка на период. На телефоне
+баланс занимает отдельную строку. Предыдущие направления доступны через «Варианты»
+внизу страницы и прежние URL. Это следующая гипотеза для обсуждения, не утверждённый UI.
+
+Проверено Chromium: 320, 390, 768 и 1440 px, отсутствие горизонтального переполнения,
+переход из задачи проверки к документу. Состояние по-прежнему живёт в памяти браузера.
