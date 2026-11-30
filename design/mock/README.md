@@ -10,14 +10,25 @@ All records are fictional. Mutations stay in browser memory; reload or **Сбр�
 python3 -m http.server 8189 --bind 127.0.0.1 --directory design/mock
 ```
 
-Open http://127.0.0.1:8189. No dependencies or build step. The Golos Text font uses Google Fonts with system fallbacks.
+Open http://127.0.0.1:8189. No dependencies or build step. Golos Text, Prata, Manrope and IBM Plex Mono use Google Fonts with system fallbacks.
+
+## Visual directions in iteration 02
+
+The fixed review switcher changes `?design=` while retaining the current route and in-memory records. All three new directions restyle the whole workspace and have distinct overview structures:
+
+- [Ledger](https://bk-design.010.ee/?design=ledger): editorial journal, serif hierarchy, vermilion accent, ruled register and a separate task margin. This is the current default.
+- [Signal](https://bk-design.010.ee/?design=signal): dark operations console, compact icon rail, continuous decision queue and a focused unresolved payment.
+- [Form](https://bk-design.010.ee/?design=form): horizontal desktop navigation, large geometric typography, colourful task blocks and a period tile.
+- [Base](https://bk-design.010.ee/?design=classic): the original iteration for comparison. Its overview layout alternatives remain available through `?variant=A`, `B` or `C`.
+
+`directions.js` owns the three alternate overviews and review switcher; `directions.css` owns their visual systems. `app.js` retains shared records, navigation and actions. These are exploratory directions, not an accepted production design.
 
 ## Review
 
 - `/#/map`: scenario map and design questions.
-- `/?variant=A#/overview`: overview with tasks, metrics and month readiness.
-- `/?variant=B#/overview`: task board grouped by the decision needed.
-- `/?variant=C#/overview`: month checklist as the primary workspace.
+- `/?design=classic&variant=A#/overview`: overview with tasks, metrics and month readiness.
+- `/?design=classic&variant=B#/overview`: task board grouped by the decision needed.
+- `/?design=classic&variant=C#/overview`: month checklist as the primary workspace.
 - `/#/purchases/p1`: review Figma, source document and payment in one context.
 - `/#/bank/t2`: partial Baltic Office payment. Open the proposed purchase, approve it, return via its payment link, then match the remaining €248. The existing €124 link stays.
 - `/#/bank/t6`: reject the wrong Adobe suggestion and record a bank fee.
@@ -30,7 +41,7 @@ The month-readiness indicator is a mock heuristic based on unresolved purchases 
 
 ## Deployment
 
-`deploy.sh` publishes only `index.html`, `style.css`, and `app.js`, with a backup outside the web root. Nginx runs in container `bk-design`, loopback port 8190; `cloudflared-bk-design.service` connects a separate named tunnel. Credentials live outside this repository under `/root/.cloudflared/` and are never served. The existing `bk.010.ee` DNS record is unchanged.
+`deploy.sh` publishes only `index.html`, `style.css`, `directions.css`, `directions.js` and `app.js`, with a backup outside the web root. Nginx runs in container `bk-design`, loopback port 8190; `cloudflared-bk-design.service` connects a separate named tunnel. Credentials live outside this repository under `/root/.cloudflared/` and are never served. The existing `bk.010.ee` DNS record is unchanged.
 
 ```sh
 bash design/mock/deploy.sh

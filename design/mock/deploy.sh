@@ -4,14 +4,15 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SITE=/opt/stacks/bk-design/site
 BACKUPS=/opt/stacks/bk-design/backups
 node --check "$HERE/app.js"
+node --check "$HERE/directions.js"
 mkdir -p "$SITE" "$BACKUPS"
 if [[ -f "$SITE/index.html" ]]; then
   backup_dir="$(mktemp -d "$BACKUPS/release-XXXXXXXX")"
-  for f in index.html style.css app.js; do
+  for f in index.html style.css directions.css directions.js app.js; do
     [[ ! -f "$SITE/$f" ]] || cp "$SITE/$f" "$backup_dir/$f"
   done
 fi
-for f in style.css app.js index.html; do
+for f in style.css directions.css directions.js app.js index.html; do
   install -m 0644 "$HERE/$f" "$SITE/$f.tmp"
   mv "$SITE/$f.tmp" "$SITE/$f"
 done
