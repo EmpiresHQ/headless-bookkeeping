@@ -231,3 +231,9 @@ offer the existing record. No actual onboarding or entity mutation occurs in HBK
 Validated 1440/390/320 px: list pagination, role/search filters, empty results, local
 creation, inline creation/cancellation preserving amounts, immediate selection, ID-based
 document links, duplicate rejection and horizontal overflow.
+
+### OCR counterparty prefill and journal fields
+
+`python3 design/mock/export-ocr-counterparties.py` reads cached supplier proposals through the read-only document-details endpoint. Run after snapshot exports, before deploy. No OCR reruns or HBK writes. New counterparty from a purchase prefills available supplier name/country; an untyped registration key requires choosing registration number, VAT number, or skipping it. Missing proposals remain manual; sales never reuse supplier proposals as customer details. Existing duplicate checks run before creation. Current snapshot has no structured supplier proposals; the prefill interaction was checked with an in-memory browser fixture only.
+
+The manual entry editor no longer asks for a free-text VAT code without a code directory. Document VAT amount remains editable. This mock does not calculate tax treatment.
