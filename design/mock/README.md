@@ -8,11 +8,13 @@ are ignored. This is a throwaway prototype on `prototype/ui-redesign` for issue 
 ## Data
 
 The default view uses a static snapshot read through `hbk` CLI. The user explicitly
-approved publishing real names and amounts on this public preview. `snapshot.js` is
-ignored by Git. Never commit it, CLI profiles, or raw API exports.
+approved publishing real names and amounts on this public preview. `snapshot.js` and `documents/` are
+ignored by Git. Never commit them, CLI profiles, or raw API exports.
 
 ```sh
 python3 design/mock/export-snapshot.py
+# Original documents are explicitly approved for this public prototype:
+python3 design/mock/export-documents.py
 python3 -m http.server 8191 --directory design/mock
 ```
 
@@ -31,7 +33,7 @@ findings are counts of findings, not distinct documents. These task types can ov
 
 Lists, search, period selection and details use the snapshot. “Согласовать в макете”
 only changes browser memory. Upload is a local file-selection demonstration. There
-are no API writes, document previews, or automatic refreshes. Reload/reset restores
+are no API writes or automatic refreshes. Reload/reset restores
 the snapshot. `?data=demo` opens the synthetic interaction sandbox in the same design.
 
 ## Publish
@@ -62,3 +64,24 @@ The table has a bounded height. Record buttons open the snapshot detail panel.
 Verified at 320, 390, 768 and 1440 px: pagination, changing period, search and empty
 results, approval filters and local approval updates. Also checked 25-row pages and
 amount sorting. Dashboard composition is unchanged.
+
+
+### Documents and reconciliation icons
+
+Reconciliation is a compact icon: green check for matched, gray link for unmatched,
+with an accessible label and hover/tap explanation. Document buttons sit beside the
+supplier and stay visible during mobile horizontal scrolling.
+
+The user explicitly approved publication of full original documents, including their
+contents, on this public mock. `export-documents.py` retrieves originals and first-page
+PNG previews using the same profile as the CLI. The installed CLI assumes JSON for
+binary responses, so file reads use authenticated HTTP with credentials held only in
+the exporter process. No token or signed API URL reaches browser assets.
+
+Desktop opens a wide preview panel. Mobile uses a full-screen viewer with zoom,
+fit-to-width, a large close target, and a link to the original (including all PDF
+pages). Closing restores focus to the document button. Missing files have an explicit
+fallback; 122 originals/previews exported and 7 source files were unavailable.
+
+Validated at 320, 390 and 1440 px: actual image load, original file response, zoom,
+close/focus restoration, tap reconciliation hint, fallback, and no page overflow.
