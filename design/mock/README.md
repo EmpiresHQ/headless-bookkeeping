@@ -85,3 +85,11 @@ fallback; 122 originals/previews exported and 7 source files were unavailable.
 
 Validated at 320, 390 and 1440 px: actual image load, original file response, zoom,
 close/focus restoration, tap reconciliation hint, fallback, and no page overflow.
+
+
+Preview scrolling regression: `node design/mock/qa/preview-scroll.cjs` with Playwright
+installed (or `PLAYWRIGHT_MODULE` pointing to its module). `MOCK_URL` overrides the
+local preview URL. Checks actual wheel/touch scrolling at 200% zoom on desktop and
+mobile, and verifies that the document viewport stays within the screen. The viewer
+must be a bounded flex column; otherwise its body grows to the image height and
+its inner scroll container never overflows.
