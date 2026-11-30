@@ -13,6 +13,8 @@ ignored by Git. Never commit them, CLI profiles, or raw API exports.
 
 ```sh
 python3 design/mock/export-snapshot.py
+python3 design/mock/export-vouchers.py
+python3 design/mock/export-settlements.py
 # Original documents are explicitly approved for this public prototype:
 python3 design/mock/export-documents.py
 python3 -m http.server 8191 --directory design/mock
@@ -102,3 +104,40 @@ and purchases side by side; mobile stacks them. Metrics respect the selected per
 tasks explicitly cover all periods. No synthetic readiness percentages or balances.
 Validated at 320, 390, 768 and 1440 px, including all-period multi-currency totals,
 approval navigation and purchase details.
+
+
+### Accountant voucher workflow
+
+`#/vouchers` is a compact posted-voucher journal with period, account, status and
+text filters, ten rows per page, date sorting and CSV export of the complete filter.
+Account filtering selects whole vouchers; totals are journal turnover including
+reversals, **not** a balance or turnover for the selected account. Dates distinguish
+tax point from the actual posting timestamp. Amounts use original currency and base
+currency, with VAT codes, debit/credit totals and the recorded FX rate.
+
+Each voucher links to its current business object, its document, confirmed bank
+matches and reversal/correction records. Only explicit API relationships or recorded
+object→voucher links from prior snapshots are used. Historical source links are
+labelled; the document button opens the current object's file, not a purported
+archived document. The original November invoice link was retained from the actual
+CLI snapshot captured on November 30. A missing match is not treated as unpaid.
+
+`export-vouchers.py` reads all voucher details and account definitions via CLI;
+`export-settlements.py` reads matches per **statement**, then their match facts.
+Unidentified match targets remain unidentified. Snapshot fields are allowlisted;
+credentials/raw responses stay outside the published assets and Git.
+
+A posted, not-yet-corrected source can open a correction form. The form only saves
+a local proposed gross amount, VAT and reason. It validates VAT ≤ gross; it does not
+calculate a posting, FX, VAT treatment or period redirection, and cannot post to HBK.
+Already corrected objects cannot be corrected again. Original vouchers are immutable.
+
+This accountant-facing prototype deliberately revisits ADR-0030/ADR-0001's decision
+to hide ledger entries, at the user's explicit request. This is **not** an amendment
+to production architecture. ADR-0006, ADR-0009 and ADR-0020 remain respected: source
+objects own facts, posted vouchers do not mutate, drafts are not vouchers.
+
+Validated desktop/390/320 px: journal, detail, search, source↔voucher navigation,
+local correction drafts. Also verified correction links, one-shot correction guard,
+confirmed payment round trip, account filtering, CSV, effective corrected invoice
+in overview totals; all 410 exported vouchers balance across 1,167 lines.

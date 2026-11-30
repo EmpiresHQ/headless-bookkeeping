@@ -68,8 +68,8 @@ const unresolved=()=>transactions.filter(t=>remaining(t)>.005&&!t.disposition);
 const needs=()=>purchases().filter(x=>x.status!=='posted'||!x.doc);
 const total=a=>a.reduce((s,x)=>s+x.amount,0);
 const log=text=>events.unshift({text,time:'Только что · в этом макете'});
-const navItems=[['overview','grid','Обзор'],['purchases','file','Покупки'],['sales','arrow','Продажи'],['bank','bank','Банк'],['reports','chart','Отчётность'],['contacts','users','Контрагенты']];
-const titles={overview:'Обзор',purchases:'Покупки',sales:'Продажи',bank:'Банк',reports:'Отчётность',contacts:'Контрагенты',settings:'Настройки',map:'Карта макета'};
+const navItems=[['overview','grid','Обзор'],['purchases','file','Покупки'],['sales','arrow','Продажи'],['bank','bank','Банк'],['vouchers','file','Ваучеры'],['reports','chart','Отчётность'],['contacts','users','Контрагенты']];
+const titles={overview:'Обзор',purchases:'Покупки',sales:'Продажи',bank:'Банк',vouchers:'Ваучеры',reports:'Отчётность',contacts:'Контрагенты',settings:'Настройки',map:'Карта макета'};
 function navigate(page,id=''){detailTab='overview';selectedCandidates.clear();menuOpen=false;const hash='#/'+page+(id?'/'+id:'');if(location.hash===hash)render();else location.hash=hash;}
 function avatar(x){return `<span class="avatar" style="background:${x.color||'#e9edf5'}">${esc(x.initials||x.name.slice(0,2))}</span>`;}
 function render(){
