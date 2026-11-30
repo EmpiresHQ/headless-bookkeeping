@@ -1,0 +1,14 @@
+services:
+  bk-design:
+    image: nginx:alpine
+    container_name: bk-design
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8190:80"
+    volumes:
+      - ./site:/usr/share/nginx/html:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    mem_limit: 64m
+    pids_limit: 100
+    security_opt:
+      - no-new-privileges:true

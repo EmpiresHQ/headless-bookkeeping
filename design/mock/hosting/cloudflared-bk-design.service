@@ -1,0 +1,13 @@
+[Unit]
+Description=Cloudflare Tunnel for bookkeeping UI mock
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/cloudflared tunnel --no-autoupdate run --token-file /root/.cloudflared/bk-design.token
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
