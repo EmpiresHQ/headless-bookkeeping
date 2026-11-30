@@ -247,3 +247,9 @@ The manual entry editor no longer asks for a free-text VAT code without a code d
 Purchase entry editor offers an explicit reverse-charge preview for EUR purchases with zero supplier VAT from 2025-07-01, using the current 24% code. Accountant selects EU/non-EU, confirms rate, deduction percentage and cost/asset account. No default deduction entitlement. Calculates integer-cent self-assessed tax, deductible tax and non-deductible cost separately; AP stays equal to document amount. Non-deductible cost uses NULL_STANDARD to avoid duplicating the taxable base. This is a manual mock worksheet, not HBK tax eligibility or historical rate resolution; OSS and other templates remain unavailable.
 
 Apply explicitly replaces all draft lines; cancel keeps the existing editor intact. Undo restores prior lines until another edit. Economic document edits clear the worksheet. Nothing is written to HBK. Browser checks at 1440/390 px cover 0/50/100% deductions, balance, save, undo and rejection of supplier VAT.
+
+### Account directory and architecture
+
+`#/accounts` browses the actual snapshot chart, shared with the draft selector through `accountChart()`. Search, usage filter, ten-row pages and account details link to related journal entries. Turnovers sum only the selected account's lines over the snapshot (including reversals, excluding drafts), not whole-voucher totals or an asserted account balance. Unsupported metadata and configuration writes are not fabricated.
+
+[ADR-0044](../../docs/adr/0044-plugin-backed-tax-and-account-directories.md) records the production boundary: backend directories, country-plugin tax decisions, kernel account ownership plus plugin extensions. The browser VAT catalog and calculation are disposable mock fixtures pending backend integration.

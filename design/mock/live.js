@@ -29,6 +29,7 @@ function liveOverview(){
 function livePage(r){if(r.page==='overview')return liveOverview();if(r.page==='vouchers')return r.id?voucherDetail(r.id):voucherJournal();if(r.page==='documents')return r.id?documentWorkspace(r.id):registerView(r);
  if(r.page==='bank'){const rows=liveState.bank.filter(x=>liveFilter!=='bank'||['open','partial'].includes(x.status)).sort((a,b)=>b.date.localeCompare(a.date));return heading('Банк',`Выписки по ${liveDate(liveState.bankThrough)} · ${rows.length} операций`)+`<div class="live-period-bar"><span>Все загруженные периоды</span><button class="text-link" data-live-clear>Все операции</button></div>`+liveTable(rows);}
  if(r.page==='reports')return heading('Отчётность','Состояние периодов из HBK')+liveState.periods.map(x=>`<div class="summary-line"><span>${esc(x.name)}</span><b>${x.status==='open'?'Открыт':esc(liveNames[x.status]||x.status)}</b></div>`).join('');
+ if(r.page==='accounts')return r.id?accountDetail(r.id):accountDirectory();
  if(r.page==='vat')return vatDirectory();
  if(r.page==='contacts')return r.id?contactDetailPage(r.id):contactDirectory();
  return heading(titles[r.page],'Макет на снимке реальных данных')+'<p class="subtle">Здесь пока нет настроек. Снимок обновляется отдельно через hbk CLI.</p>';

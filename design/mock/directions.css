@@ -70,3 +70,5 @@ body[data-design="quiet"]{--ink:#252a34;--muted:#747c8a;--line:#e8ebf0;--bg:#fff
 .draft-vat-select{width:230px;font-size:12px}.vat-table code{font-size:11px;overflow-wrap:anywhere}.vat-table{min-width:650px}
 
 .vat-project-preview{margin:20px 0}.vat-project-preview table{font-size:12px}.overview-card-head:has([data-vat-project]){flex-wrap:wrap;gap:12px}.vat-project-preview .summary-line{gap:16px}
+
+.account-table{min-width:560px}.account-table td:first-child{font-size:12px}.account-table td{overflow-wrap:anywhere}

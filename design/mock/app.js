@@ -68,8 +68,8 @@ const unresolved=()=>transactions.filter(t=>remaining(t)>.005&&!t.disposition);
 const needs=()=>purchases().filter(x=>x.status!=='posted'||!x.doc);
 const total=a=>a.reduce((s,x)=>s+x.amount,0);
 const log=text=>events.unshift({text,time:'Только что · в этом макете'});
-const navItems=[['overview','grid','Обзор'],['documents','file','Документы'],['bank','bank','Банк'],['reports','chart','Отчётность'],['contacts','users','Контрагенты'],['vat','file','Режимы НДС']];
-const titles={overview:'Обзор',documents:'Документы',purchases:'Покупки',sales:'Продажи',bank:'Банк',vouchers:'Журнал проводок',reports:'Отчётность',contacts:'Контрагенты',vat:'Режимы НДС',settings:'Настройки',map:'Карта макета'};
+const navItems=[['overview','grid','Обзор'],['documents','file','Документы'],['bank','bank','Банк'],['reports','chart','Отчётность'],['contacts','users','Контрагенты'],['vat','file','Режимы НДС'],['accounts','bank','План счетов']];
+const titles={overview:'Обзор',documents:'Документы',purchases:'Покупки',sales:'Продажи',bank:'Банк',vouchers:'Журнал проводок',reports:'Отчётность',contacts:'Контрагенты',vat:'Режимы НДС',accounts:'План счетов',settings:'Настройки',map:'Карта макета'};
 function navigate(page,id=''){detailTab='overview';selectedCandidates.clear();menuOpen=false;const hash='#/'+page+(id?'/'+id:'');if(location.hash===hash)render();else location.hash=hash;}
 function avatar(x){return `<span class="avatar" style="background:${x.color||'#e9edf5'}">${esc(x.initials||x.name.slice(0,2))}</span>`;}
 function render(){
