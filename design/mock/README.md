@@ -93,3 +93,12 @@ local preview URL. Checks actual wheel/touch scrolling at 200% zoom on desktop a
 mobile, and verifies that the document viewport stays within the screen. The viewer
 must be a bounded flex column; otherwise its body grows to the image height and
 its inner scroll container never overflows.
+
+### Overview blocks
+
+The overview uses three metric cards, a task panel with approvals emphasized, a
+recent-purchases panel, and compact bank/period context cards. Desktop places tasks
+and purchases side by side; mobile stacks them. Metrics respect the selected period;
+tasks explicitly cover all periods. No synthetic readiness percentages or balances.
+Validated at 320, 390, 768 and 1440 px, including all-period multi-currency totals,
+approval navigation and purchase details.
