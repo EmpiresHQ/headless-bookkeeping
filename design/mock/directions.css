@@ -66,3 +66,5 @@ body[data-design="quiet"]{--ink:#252a34;--muted:#747c8a;--line:#e8ebf0;--bg:#fff
 @media(max-width:700px){[data-design="quiet"][data-page="contacts"] .main{padding:22px 16px 100px}[data-page="contacts"] .page-head{flex-wrap:wrap}[data-page="contacts"] .page-head>div{min-width:0;max-width:100%}[data-page="contacts"] .page-head .btn{min-width:0;white-space:normal}.contact-filter-note{flex-wrap:wrap}.contact-documents{padding:0 16px}[data-page="contacts"] h1{overflow-wrap:anywhere}}
 
 .contact-ocr-note{padding:14px 16px;margin-bottom:20px;background:#f2f5fc;border-radius:8px;font-size:13px;line-height:1.5}.contact-ocr-note p{margin:6px 0 0;color:#637089}
+
+.draft-vat-select{width:230px;font-size:12px}.vat-table code{font-size:11px;overflow-wrap:anywhere}.vat-table{min-width:650px}

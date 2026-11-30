@@ -237,3 +237,7 @@ document links, duplicate rejection and horizontal overflow.
 `python3 design/mock/export-ocr-counterparties.py` reads cached supplier proposals through the read-only document-details endpoint. Run after snapshot exports, before deploy. No OCR reruns or HBK writes. New counterparty from a purchase prefills available supplier name/country; an untyped registration key requires choosing registration number, VAT number, or skipping it. Missing proposals remain manual; sales never reuse supplier proposals as customer details. Existing duplicate checks run before creation. Current snapshot has no structured supplier proposals; the prefill interaction was checked with an in-memory browser fixture only.
 
 The manual entry editor no longer asks for a free-text VAT code without a code directory. Document VAT amount remains editable. This mock does not calculate tax treatment.
+
+### VAT directory
+
+`#/vat` is a read-only catalog mirroring EstoniaCountryPlugin.VAT_RATES and the kernel NULL_STANDARD sentinel. Search by label/code, filter purchase/sale, open explanations. Draft lines select descriptive labels and retain the underlying code on save/add/remove. Current configured rates are not historical rate rules. Legacy reverse-charge is visible but unavailable for new selections; OSS is explicitly unavailable. No tax calculation or automatic tax lines are implied. Verified directory, filtering, details, selection persistence and page overflow at 1440/390 px.
