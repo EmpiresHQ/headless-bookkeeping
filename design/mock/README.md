@@ -141,3 +141,29 @@ Validated desktop/390/320 px: journal, detail, search, source↔voucher navigati
 local correction drafts. Also verified correction links, one-shot correction guard,
 confirmed payment round trip, account filtering, CSV, effective corrected invoice
 in overview totals; all 410 exported vouchers balance across 1,167 lines.
+
+### Unified voucher lifecycle (supersedes posted-only journal)
+
+The journal now includes business-object drafts and pending approvals under the UI
+name “draft voucher”, alongside posted ledger vouchers. The initial snapshot shows
+410 posted entries, 9 drafts and 4 pending approvals across all periods. Draft rows
+have no final number and no debit/credit turnover; their source-document amount is
+shown separately. Drafts are excluded from filtered journal totals and CSV turnovers.
+Locally saved correction drafts appear here too.
+
+A draft opens the common workspace: source facts, document, editable manual posting
+proposal, balance check, approval and mock posting. The proposal starts blank because
+no validated HBK draft was exported. Do not call generate-draft as a read: its FX path
+can claim bank settlement lines. All source edits, line edits and lifecycle transitions
+here are in browser memory. A mock posting has a clearly marked МАКЕТ number; no live
+API writes occur. Source amount/VAT/category/date changes invalidate an existing local
+approval. Editing any proposal invalidates its check. The check validates accounts,
+positive one-sided rows and balance, not tax treatment or period eligibility.
+
+Correction drafts remain saveable but cannot post: reversal/replacement projection
+is not simulated. Real posted records and their history remain immutable. Reset or
+reload restores the snapshot, including original approvals.
+
+Validated 1440/390/320 px: unified counts, draft filtering, exclusion from turnover,
+unbalanced rejection, check invalidation, draft→pending→mock-posted transitions,
+unchanged real voucher count and no page overflow.

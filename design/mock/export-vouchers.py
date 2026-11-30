@@ -5,6 +5,7 @@ root=pathlib.Path(__file__).parent
 p=root/'snapshot.js';snapshot=json.loads(p.read_text().removeprefix('window.HBK_SNAPSHOT = ').rstrip(';\n'))
 def read(*args):return json.loads(subprocess.check_output(['hbk',*args]))
 accounts={a['id']:a for a in read('accounts','get-accounts')['accounts']}
+snapshot['accounts']=[dict(code=a['code'],name=a['name']) for a in accounts.values()]
 entities={e['id']:e['name'] for e in read('entities','list')['entities']}
 objects={}
 for kind,group,key,prefix in [('purchase','expenses','expenses','p'),('sale','sales-invoices','invoices','s')]:

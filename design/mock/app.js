@@ -86,6 +86,7 @@ function render(){
  <nav class="mobile-nav" aria-label="Основные разделы">${navItems.slice(0,5).map(([p,i,l])=>`<a href="#/${p}" class="${r.page===p?'active':''}">${icon(i)}${l}</a>`).join('')}</nav>
  ${r.page==='overview'&&design==='classic'?`<div class="prototype-switcher" aria-label="Варианты главного экрана"><span>Вариант</span>${[['A','Рабочий стол'],['B','Очередь'],['C','Месяц']].map(([v,n])=>`<button data-variant="${v}" class="${variant===v?'active':''}" aria-pressed="${variant===v}">${v} · ${n}</button>`).join('')}</div>`:''}</div>`;
  closeOverlay(false);
+ if(liveEnabled&&r.page==='vouchers'&&r.id&&(r.id.startsWith('draft-')||r.id.startsWith('correction-')))draftBalance();
  if(!liveEnabled&&(r.page==='purchases'||r.page==='sales')&&r.id){const x=itemBy(r.id);if(x)showDetail(x);else notify('Эта запись не найдена в сценарии');}
 }
 function pageContent(r){if(liveEnabled)return livePage(r);switch(r.page){case 'overview':return overview();case 'purchases':case 'sales':return records(r.page);case 'bank':return bank(r.id);case 'reports':return reports();case 'contacts':return contacts();case 'settings':return settings();case 'map':return mapPage();}}
