@@ -74,7 +74,7 @@ function navigate(page,id=''){detailTab='overview';selectedCandidates.clear();me
 function avatar(x){return `<span class="avatar" style="background:${x.color||'#e9edf5'}">${esc(x.initials||x.name.slice(0,2))}</span>`;}
 function render(){
  document.body.dataset.design=design;
- const r=route(); if(!titles[r.page]){navigate('overview');return;}
+ const r=route(); document.body.dataset.page=r.page; if(!titles[r.page]){navigate('overview');return;}
  const taskCount=liveEnabled?liveTasks().reduce((n,x)=>n+x.count,0):needs().length+unresolved().length;
  $('#app').innerHTML=`<div class="layout"><div class="menu-shade ${menuOpen?'open':''}" data-action="menu"></div><aside class="sidebar ${menuOpen?'open':''}">
  <a href="#/overview" class="brand"><span class="mark">b</span>bookkeeping<span style="color:#6986e4">.</span></a>

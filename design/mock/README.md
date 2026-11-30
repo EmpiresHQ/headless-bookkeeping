@@ -49,3 +49,16 @@ tunnel and nginx on loopback port 8190. `bk.010.ee` is unchanged.
 Chromium checked at 320, 390, 768 and 1440 px: dashboard overflow, task → purchase
 → local approval, bank details, and desktop search. No requests to the live HBK API.
 Snapshot checked against CLI record counts and per-currency November totals.
+
+### Compact purchases register
+
+Purchases and sales use a semantic table with 10 / 25 / 50 rows per page, search,
+period and state filters, sortable headers, document presence and reconciliation
+status. Amount sorting groups currencies first, then sorts their amounts; no FX
+comparison is implied. Filtered totals cover all matching rows, not just the page.
+On mobile, the supplier column stays fixed while other columns scroll horizontally.
+The table has a bounded height. Record buttons open the snapshot detail panel.
+
+Verified at 320, 390, 768 and 1440 px: pagination, changing period, search and empty
+results, approval filters and local approval updates. Also checked 25-row pages and
+amount sorting. Dashboard composition is unchanged.
