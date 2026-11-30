@@ -323,4 +323,84 @@ describe('AllowanceService', () => {
       );
     });
   });
+  describe('createAllowance — sales invoice rendition ownership', () => {
+    it('refuses a rendition document as health-claim evidence, atomically and with no allowance row', async () => {
+      const claimant = await seedEntity(db, { role: 'employee' });
+      const now = Math.floor(Date.now() / 1000);
+      const doc = await db
+        .insertInto('document')
+        .values({
+          hash: 'b'.repeat(64),
+          filename: 'invoice-rendition.pdf',
+          mime_type: 'application/pdf',
+          size_bytes: 10,
+          storage_path: '1/invoice-rendition.pdf',
+          status: 'processed',
+          created_at: now,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      const invoice = await db
+        .insertInto('sales_invoice')
+        .values({
+          invoice_number: 'INV-RENDITION-ALLOWANCE',
+          customer_id: null,
+          gross_amount: 1000,
+          vat_amount: 0,
+          currency: 'EUR',
+          tax_point_date: '2026-06-01',
+          due_date: null,
+          status: 'posted',
+          sent_at: null,
+          voucher_id: null,
+          document_vat_marking: null,
+          document_id: doc.id,
+          supply_type: null,
+          created_at: now,
+          updated_at: now,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      await db
+        .insertInto('sales_invoice_presentation_revision')
+        .values({
+          sales_invoice_id: invoice.id,
+          revision_number: 1,
+          document_id: doc.id,
+          document_hash: 'b'.repeat(64),
+          previous_revision_id: null,
+          source: 'original',
+          actor: 'system',
+          reason: 'Original source document',
+          idempotency_key: null,
+          request_fingerprint: null,
+          created_at: now,
+        })
+        .execute();
+
+      await expect(
+        service.createAllowance({
+          claimantId: claimant.id,
+          type: 'health',
+          inputAmount: 5000,
+          periodStart: '2026-06-20',
+          health: {
+            category: 'sports_facility_fee',
+            claimantRelation: 'employee',
+            supportingDocumentId: doc.id,
+            offeredToAllEmployees: true,
+          },
+        }),
+      ).rejects.toThrow(/rendition.*cannot be evidence|sales invoice.*PDF/i);
+
+      expect(
+        await db
+          .selectFrom('allowance')
+          .select('id')
+          .where('supporting_document_id', '=', doc.id)
+          .execute(),
+      ).toHaveLength(0);
+      expect(await service.listAllowances()).toHaveLength(0);
+    });
+  });
 });

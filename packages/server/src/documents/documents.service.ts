@@ -828,6 +828,25 @@ export class DocumentsService {
           `Document ${id} is evidence for expense #${expense.id} (${expense.status}) — reverse the expense before deleting`,
         );
       }
+
+      // Every sales-invoice presentation revision is evidence, including the
+      // ORIGINAL source and every superseded rendition (issue #429). A
+      // superseded PDF is never deletable merely because it is no longer
+      // current: history must keep pointing at immutable bytes.
+      const rendition = await trx
+        .selectFrom('sales_invoice_presentation_revision')
+        .select(['sales_invoice_id', 'revision_number'])
+        .where('document_id', '=', id)
+        .orderBy('id', 'asc')
+        .executeTakeFirst();
+      if (rendition) {
+        throw new ConflictException(
+          `Document ${id} is revision ${rendition.revision_number} of sales invoice ` +
+            `#${rendition.sales_invoice_id}'s customer-facing PDF — presentation ` +
+            `history is immutable, so the document cannot be deleted.`,
+        );
+      }
+
       // The SPA is the operator's admin surface — a document can always be
       // deleted. The intake/OCR pipeline creates an INTERNAL conversation per
       // document (channel 'api', thread_key 'ocr:<id>') just to hold the OCR

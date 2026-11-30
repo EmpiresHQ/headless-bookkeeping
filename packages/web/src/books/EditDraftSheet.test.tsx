@@ -486,7 +486,9 @@ describe('Edit draft invoice (issue #247)', () => {
     );
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.getByText(/Rejected — Wrong category/)).toBeVisible();
-    expect(screen.getByRole('link', { name: /Source document/ })).toBeVisible();
+    expect(
+      screen.getByRole('link', { name: /Current invoice PDF/ }),
+    ).toBeVisible();
   });
 
   it('a SENT draft shows identity as locked and never sends it', async () => {

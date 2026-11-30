@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { DatabaseModule } from '../database/database.module';
+import { DocumentsModule } from '../documents/documents.module';
 import { PluginsModule } from '../plugins/plugins.module';
 import { OrganizationModule } from '../organization/organization.module';
 import { CurrencyModule } from '../currency/currency.module';
@@ -11,10 +12,12 @@ import { PolicyModule } from '../policy/policy.module';
 import { PostingPipelineModule } from '../ledger/pipeline/posting-pipeline.module';
 import { SalesInvoicesController } from './sales-invoices.controller';
 import { SalesInvoicesService } from './sales-invoices.service';
+import { SalesInvoicePresentationService } from './sales-invoice-presentation.service';
 
 @Module({
   imports: [
     DatabaseModule,
+    DocumentsModule,
     PluginsModule,
     OrganizationModule,
     CurrencyModule,
@@ -26,7 +29,7 @@ import { SalesInvoicesService } from './sales-invoices.service';
     PostingPipelineModule,
   ],
   controllers: [SalesInvoicesController],
-  providers: [SalesInvoicesService],
-  exports: [SalesInvoicesService],
+  providers: [SalesInvoicesService, SalesInvoicePresentationService],
+  exports: [SalesInvoicesService, SalesInvoicePresentationService],
 })
 export class SalesInvoicesModule {}

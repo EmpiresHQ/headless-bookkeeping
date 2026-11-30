@@ -23,6 +23,8 @@ import { ExpensesController } from './../src/expenses/expenses.controller';
 import { FixedAssetRegistrarService } from './../src/fixed-assets/fixed-asset-registrar.service';
 import { SalesInvoicesService } from './../src/sales-invoices/sales-invoices.service';
 import { SalesInvoicesController } from './../src/sales-invoices/sales-invoices.controller';
+import { SalesInvoicePresentationService } from './../src/sales-invoices/sales-invoice-presentation.service';
+import { DocumentsService } from './../src/documents/documents.service';
 import { OrganizationService } from './../src/organization/organization.service';
 import { OrgContextResolver } from './../src/organization/org-context.resolver';
 import { PluginLoader } from './../src/plugins/plugin-loader.service';
@@ -85,6 +87,8 @@ describe('Pipeline (e2e)', () => {
           },
         },
         SalesInvoicesService,
+        { provide: SalesInvoicePresentationService, useValue: {} },
+        { provide: DocumentsService, useValue: {} },
         OrganizationService,
         OrgContextResolver,
         PluginLoader,

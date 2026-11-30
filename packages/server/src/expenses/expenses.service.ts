@@ -353,6 +353,25 @@ export class ExpensesService {
     dto: CreateExpenseDto,
     executor: Kysely<Database>,
   ): Promise<Expense> {
+    // A sales-invoice rendition (current or superseded) is evidence for that
+    // sale. It cannot also become a purchase's source — including through the
+    // raw create endpoint, which does not go through the attach guard (issue
+    // #429). Intake's replay guard normally catches this first; this is the
+    // fail-closed backstop.
+    if (dto.document_id != null) {
+      const rendition = await executor
+        .selectFrom('sales_invoice_presentation_revision')
+        .select('sales_invoice_id')
+        .where('document_id', '=', dto.document_id)
+        .executeTakeFirst();
+      if (rendition) {
+        throw new ConflictException(
+          `Document ${dto.document_id} is a rendition of sales invoice ` +
+            `#${rendition.sales_invoice_id} and cannot also be an expense's source.`,
+        );
+      }
+    }
+
     // Duplicate guard (issue #195 / ADR-0010). It refuses CREATION and nothing
     // else: it runs before the insert, so no voucher, posting or period lock is
     // ever involved and there is nothing to reverse afterwards.

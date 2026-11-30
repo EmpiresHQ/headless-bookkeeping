@@ -7,9 +7,30 @@ import {
   Param,
   Body,
   ConflictException,
+  BadRequestException,
+  NotFoundException,
+  Res,
+  StreamableFile,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiParam } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiParam,
+  ApiConsumes,
+  ApiBody,
+  ApiBadRequestResponse,
+  ApiConflictResponse,
+  ApiOkResponse,
+} from '@nestjs/swagger';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
+import type { Response } from 'express';
 import { SalesInvoicesService } from './sales-invoices.service';
+import { SalesInvoicePresentationService } from './sales-invoice-presentation.service';
+import { DocumentsService } from '../documents/documents.service';
+import { CurrentActor } from '../auth/current-actor.decorator';
 import { PostingPipelineService } from '../ledger/pipeline/posting-pipeline.service';
 import {
   CreateSalesInvoiceDto,
@@ -17,6 +38,13 @@ import {
   SalesInvoicePostOverrideDto,
 } from './types';
 import type { SalesInvoice } from './types';
+import {
+  PresentationRevisionResultDto,
+  SalesInvoicePresentationDto,
+  SelectPresentationRevisionDto,
+  type PresentationRevisionResult,
+  type SalesInvoicePresentation,
+} from './presentation-types';
 import { DraftVoucher } from '../ledger/voucher/types';
 import { isInvoiceNumberConflict } from './sales-invoices.service';
 
@@ -25,6 +53,8 @@ import { isInvoiceNumberConflict } from './sales-invoices.service';
 export class SalesInvoicesController {
   constructor(
     private readonly salesInvoicesService: SalesInvoicesService,
+    private readonly presentation: SalesInvoicePresentationService,
+    private readonly documents: DocumentsService,
     private readonly pipeline: PostingPipelineService,
   ) {}
 
@@ -125,11 +155,164 @@ export class SalesInvoicesController {
   @Post(':id/send')
   @ApiOperation({
     summary: 'Send a sales invoice',
-    description: 'Mark the invoice as sent to the customer.',
+    description:
+      'Mark the invoice as sent to the customer and record which presentation ' +
+      'revision was sent. Sends no email; later revisions never rewrite this history.',
   })
   @ApiParam({ name: 'id', description: 'Sales invoice id' })
-  async sendInvoice(@Param('id') id: string): Promise<SalesInvoice> {
-    return this.salesInvoicesService.sendInvoice(Number(id));
+  async sendInvoice(
+    @Param('id') id: string,
+    @CurrentActor() actor: string,
+  ): Promise<SalesInvoice> {
+    return this.salesInvoicesService.sendInvoice(Number(id), actor);
+  }
+
+  /** Current PDF: the operative customer-facing rendition, not the original. */
+  @Get(':id/file')
+  @ApiOperation({
+    summary: 'Download the current sales-invoice PDF',
+    description:
+      "Streams the invoice's current presentation revision (falling back to " +
+      'its original source when no revision exists). Old revisions remain in history.',
+  })
+  @ApiParam({ name: 'id', description: 'Sales invoice id' })
+  async getCurrentInvoiceFile(
+    @Param('id') id: string,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<StreamableFile> {
+    const invoiceId = Number(id);
+    const current = await this.presentation.currentRendition(invoiceId);
+    if (current.document_id === null) {
+      throw new NotFoundException(
+        `Sales invoice ${invoiceId} has no customer-facing PDF`,
+      );
+    }
+    const { buffer, filename, mimeType } = await this.documents.getFile(
+      current.document_id,
+    );
+    res.set({
+      'Content-Type': mimeType,
+      'Content-Disposition': `attachment; filename="${filename}"`,
+    });
+    return new StreamableFile(buffer);
+  }
+
+  @Get(':id/presentation')
+  @ApiOperation({
+    summary: "Get a sales invoice's PDF revision history",
+    description:
+      'Current rendition, append-only revision history (including the original) ' +
+      'and recorded sent-version events. A historical send with an unknown ' +
+      'version has version_known=false and a NULL revision.',
+  })
+  @ApiParam({ name: 'id', description: 'Sales invoice id' })
+  @ApiOkResponse({ type: SalesInvoicePresentationDto })
+  async getPresentation(
+    @Param('id') id: string,
+  ): Promise<SalesInvoicePresentation> {
+    return this.presentation.getPresentation(Number(id));
+  }
+
+  @Post(':id/presentation/select')
+  @ApiOperation({
+    summary: 'Select an existing PDF as the invoice rendition',
+    description:
+      'Make an eligible stored PDF the current customer-facing rendition. ' +
+      'Presentation-only: no voucher, VAT, period, amount or status changes. ' +
+      'CAS fields are required (null when there is no current rendition); an ' +
+      'idempotency key makes retries deterministic.',
+  })
+  @ApiParam({ name: 'id', description: 'Sales invoice id' })
+  @ApiBody({ type: SelectPresentationRevisionDto })
+  @ApiOkResponse({ type: PresentationRevisionResultDto })
+  @ApiBadRequestResponse({ description: 'Invalid or non-PDF document' })
+  @ApiConflictResponse({
+    description:
+      'Stale expected revision/document or a document used elsewhere',
+  })
+  async selectPresentation(
+    @Param('id') id: string,
+    @Body() dto: SelectPresentationRevisionDto,
+    @CurrentActor() actor: string,
+  ): Promise<PresentationRevisionResult> {
+    return this.presentation.selectRevision(Number(id), dto, actor);
+  }
+
+  @Post(':id/presentation/upload')
+  @ApiOperation({
+    summary: 'Upload and apply a revised sales-invoice PDF',
+    description:
+      'Upload a revised customer-facing PDF and make it current. The upload is ' +
+      'stored as an already-processed document (never purchase intake). ' +
+      'Presentation-only: no ledger or lifecycle change. CAS fields are ' +
+      'required; an idempotency key makes retries deterministic.',
+  })
+  @ApiParam({ name: 'id', description: 'Sales invoice id' })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: [
+        'file',
+        'expected_revision_id',
+        'expected_document_id',
+        'idempotency_key',
+        'reason',
+      ],
+      properties: {
+        file: { type: 'string', format: 'binary' },
+        expected_revision_id: {
+          type: 'string',
+          nullable: true,
+          description:
+            'Required; empty string means null (no current revision).',
+        },
+        expected_document_id: {
+          type: 'string',
+          nullable: true,
+          description:
+            'Required; empty string means null (no current document).',
+        },
+        idempotency_key: { type: 'string' },
+        reason: { type: 'string' },
+      },
+    },
+  })
+  @ApiOkResponse({ type: PresentationRevisionResultDto })
+  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage() }))
+  async uploadPresentation(
+    @Param('id') id: string,
+    @UploadedFile() file: Express.Multer.File | undefined,
+    @Body() body: Record<string, string | undefined>,
+    @CurrentActor() actor: string,
+  ): Promise<PresentationRevisionResult> {
+    if (!file) {
+      throw new BadRequestException('A PDF file is required');
+    }
+    const expectedRevisionId = parseMultipartRequiredNullableId(
+      body,
+      'expected_revision_id',
+    );
+    const expectedDocumentId = parseMultipartRequiredNullableId(
+      body,
+      'expected_document_id',
+    );
+    const idempotencyKey = parseMultipartRequiredText(body, 'idempotency_key');
+    const reason = parseMultipartRequiredText(body, 'reason');
+
+    return this.presentation.uploadRevision(
+      Number(id),
+      {
+        buffer: file.buffer,
+        filename: file.originalname,
+        mimeType: file.mimetype,
+        expected_revision_id: expectedRevisionId,
+        expected_document_id: expectedDocumentId,
+        idempotency_key: idempotencyKey,
+        reason,
+      },
+      actor,
+    );
   }
 
   /**
@@ -183,4 +366,44 @@ export class SalesInvoicesController {
       policy: result.policy,
     };
   }
+}
+
+function requireMultipartField(
+  body: Record<string, string | undefined>,
+  field: string,
+): string {
+  const raw = body[field];
+  if (raw === undefined) {
+    throw new BadRequestException(
+      `Multipart field '${field}' is required (send an empty value for null).`,
+    );
+  }
+  return raw;
+}
+
+function parseMultipartRequiredText(
+  body: Record<string, string | undefined>,
+  field: string,
+): string {
+  const raw = requireMultipartField(body, field).trim();
+  if (raw.length === 0) {
+    throw new BadRequestException(
+      `Multipart field '${field}' must not be empty.`,
+    );
+  }
+  return raw;
+}
+
+function parseMultipartRequiredNullableId(
+  body: Record<string, string | undefined>,
+  field: string,
+): number | null {
+  const raw = requireMultipartField(body, field).trim();
+  if (raw === '') return null;
+  if (!/^[1-9]\d*$/.test(raw)) {
+    throw new BadRequestException(
+      `Multipart field '${field}' must be a positive integer or empty for null.`,
+    );
+  }
+  return Number(raw);
 }

@@ -38,6 +38,13 @@ export interface SalesInvoice {
   voucher_id: number | null;
   document_vat_marking: string | null;
   document_id: number | null;
+  /**
+   * The current customer-facing rendition (issue #429). `document_id` stays the
+   * immutable ORIGINAL source; this is the latest selected/uploaded PDF. Null
+   * when the invoice never had a document.
+   */
+  current_document_id?: number | null;
+  current_document_hash?: string | null;
   /** What this invoice supplies; null ⇒ inherit the customer's nature. */
   supply_type: 'goods' | 'services' | null;
   /** Place-of-supply rule declared for a service supply (KMS §10). */

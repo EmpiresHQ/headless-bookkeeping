@@ -110,36 +110,12 @@ describe('CorrectSheet', () => {
     ).toBeInTheDocument();
   });
 
-  it('cosmetic: no patch fields, honest no-op hint, reason still mandatory, honest not-stored copy throughout', async () => {
-    vi.mocked(correctExpense).mockResolvedValue({
-      outcome: 'cosmetic_attachment_replaced',
-    } as never);
+  it('offers no cosmetic/metadata option — PDF replacement is a presentation revision', async () => {
     mount();
-    fireEvent.click(await screen.findByLabelText(/Cosmetic/));
-    expect(screen.queryByLabelText('New gross (€)')).toBeNull();
-    expect(
-      screen.getByText(/nothing changes in the books/i),
-    ).toBeInTheDocument();
-    // The hint must not claim the reason lands in the audit trail — the
-    // server discards it for cosmetic corrections.
-    expect(screen.getByText(/not saved anywhere/i)).toBeInTheDocument();
-    expect(screen.queryByText(/lands in the audit trail/i)).toBeNull();
-    fireEvent.change(screen.getByLabelText('Reason'), {
-      target: { value: 'typo in note' },
-    });
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Confirm — nothing will be saved' }),
-    );
-    await waitFor(() =>
-      expect(correctExpense).toHaveBeenCalledWith(12, {
-        kind: 'cosmetic',
-        reason: 'typo in note',
-      }),
-    );
-    // The success toast must not claim persistence either.
-    expect(
-      await screen.findByText(/Nothing saved — the books are unchanged/i),
-    ).toBeInTheDocument();
+    expect(await screen.findByLabelText(/Financial/)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Cosmetic/)).toBeNull();
+    expect(screen.queryByText(/nothing changes in the books/i)).toBeNull();
+    expect(screen.getByText(/lands in the audit trail/i)).toBeInTheDocument();
   });
 
   it('unsupported_status: the object was already corrected — no false success toast, sheet closes, queries invalidate', async () => {

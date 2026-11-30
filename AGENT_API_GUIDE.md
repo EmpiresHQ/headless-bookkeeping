@@ -344,6 +344,39 @@ curl -H "$H" -H "$J" -X PATCH $B/api/sales-invoices/<id> -d '{
 # Customer-side facts go to PATCH /api/entities/:id instead.
 ```
 
+### Replace the customer-facing PDF of an invoice (presentation revision)
+```bash
+curl -H "$H" $B/api/sales-invoices/<id>/presentation        # current + history + sent versions
+curl -H "$H" -F "file=@revised.pdf" \
+  -F "expected_revision_id=1" -F "expected_document_id=44" \
+  -F "idempotency_key=pdf-rev-2026-06-09" \
+  -F "reason=Combine lines and restore the invoice template" \
+  $B/api/sales-invoices/<id>/presentation/upload
+# or select an eligible already-stored PDF:
+curl -H "$H" -H "$J" -X POST $B/api/sales-invoices/<id>/presentation/select -d '{
+  "document_id": 45, "expected_revision_id": 1, "expected_document_id": 44,
+  "idempotency_key": "pdf-select-1", "reason": "Use the revised PDF"}'
+curl -H "$H" $B/api/sales-invoices/<id>/file               # CURRENT PDF bytes
+```
+This is **metadata only**: it never posts, reverses, changes amounts/VAT/status or
+reopens a period, and it works on a posted or corrected invoice (including in a
+locked period). `document_id` remains the immutable ORIGINAL source;
+`GET /api/sales-invoices` exposes `current_document_id`/`current_document_hash`.
+Both CAS fields are required (`null` when there is no current rendition); a stale
+pair → 409 with no write. Reusing the same idempotency key with the same request
+returns `outcome:"replayed"`; reusing it for different bytes/reason → 409.
+Selecting the rendition that is already current returns `outcome:"unchanged"` and
+creates no revision (a retry stays unchanged).
+
+Eligibility: a PDF (`%PDF-` in the stored bytes), not claimant-submitted, not
+currently being processed, and not evidence for another expense/invoice/
+rendition/allowance/filed receipt. An idle `pending`/`needs_triage` PDF is
+atomically claimed to `processed` (never left for purchase intake); an unrelated
+already-consumed `triaged`/`processed` document is refused. Uploads are created
+as `processed`. Old renditions are never overwritten or deleted; they remain in
+history and cannot be reused elsewhere. `POST .../send` records which revision
+was sent (no mail); a later revision does not rewrite that record.
+
 ### Hold → approval (HITL) — the correct path
 > ⚠️ If you expect a hold, **do not call `/post`**: it moves the object to `pending` **without** creating an approval, and the object gets stuck (verified). Do this instead:
 ```bash
@@ -431,11 +464,31 @@ curl -H "$H" -H "$J" -X POST $B/api/reporting-periods/<id>/lock -d '{}'
 # Fixes = reversal + a new voucher in the current period.
 ```
 
-### Corrections (reversal / replacement)
+### Corrections (financial reversal / replacement) — strict request
 ```bash
-curl -H "$H" -H "$J" -X POST $B/api/expenses/<id>/correct -d '{...}'
-curl -H "$H" -H "$J" -X POST $B/api/sales-invoices/<id>/correct -d '{...}'
+# financial: a supplied patch must change at least one fact. Omitting `patch` is
+# allowed ONLY when the freshly generated financial/VAT projection differs from
+# the posted voucher (e.g. a legacy acquisition origin or changed input-VAT
+# entitlement); an identical no-patch projection is 400.
+curl -H "$H" -H "$J" -X POST $B/api/sales-invoices/<id>/correct \
+  -d '{"kind":"financial","reason":"Wrong gross","patch":{"gross_amount":15000,"vat_amount":3000}}'
+# reversal-only, or a supplier-issued credit note:
+curl -H "$H" -H "$J" -X POST $B/api/expenses/<id>/correct \
+  -d '{"kind":"reversal","reason":"duplicate posting"}'
+curl -H "$H" -H "$J" -X POST $B/api/sales-invoices/<id>/correct \
+  -d '{"kind":"credit_note","reason":"returned goods","creditNote":{
+        "credit_note_number":"CN-9","gross_amount":10000,"vat_amount":2400,
+        "tax_point_date":"2026-06-09"}}'
 ```
+The body is a CLOSED schema exposed in OpenAPI. Unsupported kinds (including the
+old `cosmetic` and observed `metadata` request), unknown fields, a missing
+creditNote, purchase-VAT fields on a sale, a supplied financial patch that equals
+the current facts, and a no-patch financial request whose fresh projection
+reproduces the posted voucher are **400 before any mutation**. `/correct` is
+financial only: replace a PDF with `POST .../presentation/...` (above). A
+corrected posted invoice is terminal `reversed` pointing at its active corrected
+voucher (ADR-0006); its receivable stays live on that voucher. Do not "reopen"
+it to `posted`.
 
 ### Dividends (company only; gated by the plugin)
 ```bash

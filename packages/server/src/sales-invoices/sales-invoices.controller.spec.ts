@@ -2,6 +2,8 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { SalesInvoicesController } from './sales-invoices.controller';
 import { SalesInvoicesService } from './sales-invoices.service';
+import { SalesInvoicePresentationService } from './sales-invoice-presentation.service';
+import { DocumentsService } from '../documents/documents.service';
 import { PostingPipelineService } from '../ledger/pipeline/posting-pipeline.service';
 import { SalesInvoice } from './types';
 import { DraftVoucher, PostedVoucher } from '../ledger/voucher/types';
@@ -95,11 +97,28 @@ describe('SalesInvoicesController', () => {
     runPipeline: jest.fn(),
   };
 
+  const mockPresentation = {
+    currentRendition: jest.fn(),
+    currentRenditions: jest.fn(),
+    getPresentation: jest.fn(),
+    selectRevision: jest.fn(),
+    uploadRevision: jest.fn(),
+  };
+
+  const mockDocuments = {
+    getFile: jest.fn(),
+  };
+
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [SalesInvoicesController],
       providers: [
         { provide: SalesInvoicesService, useValue: mockService },
+        {
+          provide: SalesInvoicePresentationService,
+          useValue: mockPresentation,
+        },
+        { provide: DocumentsService, useValue: mockDocuments },
         { provide: PostingPipelineService, useValue: mockPipeline },
       ],
     }).compile();
@@ -158,10 +177,10 @@ describe('SalesInvoicesController', () => {
   it('POST /api/sales-invoices/:id/send sets sent_at without changing status', async () => {
     const sentInvoice = { ...mockInvoice, sent_at: 1740000100 };
     mockService.sendInvoice.mockResolvedValue(sentInvoice);
-    const result = await controller.sendInvoice('1');
+    const result = await controller.sendInvoice('1', 'api-token:1:test');
     expect(result.sent_at).toBe(1740000100);
     expect(result.status).toBe('draft');
-    expect(mockService.sendInvoice).toHaveBeenCalledWith(1);
+    expect(mockService.sendInvoice).toHaveBeenCalledWith(1, 'api-token:1:test');
   });
 
   describe('POST /api/sales-invoices/:id/post', () => {

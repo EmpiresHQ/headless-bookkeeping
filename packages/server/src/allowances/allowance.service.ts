@@ -140,43 +140,67 @@ export class AllowanceService {
 
     const now = Math.floor(Date.now() / 1000);
 
-    const [row] = await this.db
-      .insertInto('allowance')
-      .values({
-        claimant_id: dto.claimantId,
-        trip_id: dto.tripId ?? null,
-        type: dto.type,
-        days: days ?? null,
-        km: dto.km ?? null,
-        input_amount: dto.inputAmount ?? null,
-        route_description: dto.routeDescription ?? null,
-        gross_amount: split.grossAmount,
-        tax_free_amount: split.taxFreeAmount,
-        taxable_amount: split.taxableAmount,
-        breakdown:
-          split.breakdown.length > 0 ? JSON.stringify(split.breakdown) : null,
-        health_category: healthFacts?.category ?? null,
-        claimant_relation: healthFacts?.claimantRelation ?? null,
-        supporting_document_id: healthFacts?.supportingDocumentId ?? null,
-        supporting_document_ref: healthFacts?.supportingDocumentRef ?? null,
-        provider_registration: healthFacts?.providerRegistration ?? null,
-        offered_to_all_employees: healthFacts
-          ? healthFacts.offeredToAllEmployees
-            ? 1
-            : 0
-          : null,
-        exemption_basis: split.health?.exemptionBasis ?? null,
-        limit_window: split.health?.limitWindow ?? null,
-        fringe_income_tax_amount: split.health?.fringeTax?.incomeTax ?? 0,
-        fringe_social_tax_amount: split.health?.fringeTax?.socialTax ?? 0,
-        period_start: periodStart,
-        period_end: periodEnd ?? null,
-        voucher_id: null,
-        created_at: now,
-        updated_at: now,
-      })
-      .returningAll()
-      .execute();
+    // The supporting document and the allowance INSERT are claimed together:
+    // a sales-invoice rendition (current OR superseded) is evidence for that
+    // sale and cannot become a NEW allowance's evidence. The service check
+    // gives the clear 409; the DB trigger added by migration 091 is the atomic
+    // backstop against a presentation revision committing in between.
+    const [row] = await this.db.transaction().execute(async (trx) => {
+      const supportingDocumentId = healthFacts?.supportingDocumentId ?? null;
+      if (supportingDocumentId !== null) {
+        const rendition = await trx
+          .selectFrom('sales_invoice_presentation_revision')
+          .select(['sales_invoice_id', 'revision_number'])
+          .where('document_id', '=', supportingDocumentId)
+          .executeTakeFirst();
+        if (rendition) {
+          throw new ConflictException(
+            `Document ${supportingDocumentId} is revision ` +
+              `${rendition.revision_number} of sales invoice ` +
+              `#${rendition.sales_invoice_id}'s customer-facing PDF — it ` +
+              `cannot be evidence for a new allowance.`,
+          );
+        }
+      }
+
+      return trx
+        .insertInto('allowance')
+        .values({
+          claimant_id: dto.claimantId,
+          trip_id: dto.tripId ?? null,
+          type: dto.type,
+          days: days ?? null,
+          km: dto.km ?? null,
+          input_amount: dto.inputAmount ?? null,
+          route_description: dto.routeDescription ?? null,
+          gross_amount: split.grossAmount,
+          tax_free_amount: split.taxFreeAmount,
+          taxable_amount: split.taxableAmount,
+          breakdown:
+            split.breakdown.length > 0 ? JSON.stringify(split.breakdown) : null,
+          health_category: healthFacts?.category ?? null,
+          claimant_relation: healthFacts?.claimantRelation ?? null,
+          supporting_document_id: supportingDocumentId,
+          supporting_document_ref: healthFacts?.supportingDocumentRef ?? null,
+          provider_registration: healthFacts?.providerRegistration ?? null,
+          offered_to_all_employees: healthFacts
+            ? healthFacts.offeredToAllEmployees
+              ? 1
+              : 0
+            : null,
+          exemption_basis: split.health?.exemptionBasis ?? null,
+          limit_window: split.health?.limitWindow ?? null,
+          fringe_income_tax_amount: split.health?.fringeTax?.incomeTax ?? 0,
+          fringe_social_tax_amount: split.health?.fringeTax?.socialTax ?? 0,
+          period_start: periodStart,
+          period_end: periodEnd ?? null,
+          voucher_id: null,
+          created_at: now,
+          updated_at: now,
+        })
+        .returningAll()
+        .execute();
+    });
 
     return row;
   }

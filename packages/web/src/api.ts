@@ -123,9 +123,11 @@ export interface SalesInvoice {
   currency: string;
   tax_point_date: string;
   due_date: string | null;
-  // Present on every list row (sales-invoices/types.ts:20) — the invoice
-  // detail links its source document with it.
+  // The ORIGINAL source document (immutable provenance).
   document_id: number | null;
+  /** The current customer-facing PDF (issue #429); falls back to document_id. */
+  current_document_id?: number | null;
+  current_document_hash?: string | null;
   status: string;
   sent_at: number | null;
   /** What this invoice supplies; null ⇒ inherit the customer's nature. */
@@ -675,8 +677,13 @@ export const updateInvoiceDraft = (id: number, patch: InvoiceDraftPatch) =>
   });
 
 // ── Corrections (reversal + corrected voucher of a POSTED object) ──────────
+/**
+ * Financial corrections only. A PDF replacement is a presentation revision
+ * (`/presentation/...`), never a correction: `cosmetic`/`metadata` are refused
+ * by the server before any ledger mutation.
+ */
 export interface CorrectionRequest {
-  kind: 'cosmetic' | 'financial' | 'credit_note';
+  kind: 'financial' | 'credit_note';
   reason: string;
   patch?: { gross_amount?: number; vat_amount?: number; category?: string };
 }

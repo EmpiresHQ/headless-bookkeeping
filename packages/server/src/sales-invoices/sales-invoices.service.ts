@@ -10,6 +10,7 @@ import { Kysely } from 'kysely';
 import { Database } from '../database/types';
 import { DraftVoucher } from '../ledger/voucher/types';
 import { VoucherProjectionService } from '../ledger/projection/voucher-projection.service';
+import { SalesInvoicePresentationRevisionRepository } from './sales-invoice-presentation.repository';
 import {
   SalesInvoice,
   SalesInvoiceStatus,
@@ -36,10 +37,14 @@ export function isInvoiceNumberConflict(err: unknown): boolean {
 
 @Injectable()
 export class SalesInvoicesService {
+  private readonly presentation: SalesInvoicePresentationRevisionRepository;
+
   constructor(
     @InjectKysely() private readonly db: Kysely<Database>,
     private readonly projection: VoucherProjectionService,
-  ) {}
+  ) {
+    this.presentation = new SalesInvoicePresentationRevisionRepository(db);
+  }
 
   async createInvoice(dto: CreateSalesInvoiceDto): Promise<SalesInvoice> {
     const duplicate = await this.db
@@ -54,29 +59,66 @@ export class SalesInvoicesService {
     }
 
     const now = Math.floor(Date.now() / 1000);
-    const row = await this.db
-      .insertInto('sales_invoice')
-      .values({
-        customer_id: dto.customer_id ?? null,
-        invoice_number: dto.invoice_number,
-        gross_amount: dto.gross_amount,
-        vat_amount: dto.vat_amount,
-        currency: dto.currency,
-        tax_point_date: dto.tax_point_date,
-        due_date: dto.due_date ?? null,
-        document_vat_marking: dto.document_vat_marking ?? null,
-        document_id: dto.document_id ?? null,
-        supply_type: dto.supply_type ?? null,
-        service_place_rule: dto.service_place_rule ?? 'general',
-        status: 'draft',
-        sent_at: null,
-        voucher_id: null,
-        created_at: now,
-        updated_at: now,
-      })
-      .returningAll()
-      .executeTakeFirstOrThrow();
-    return this.mapRow(row);
+    const row = await this.db.transaction().execute(async (trx) => {
+      // A document already used as any invoice's rendition (current or old) is
+      // evidence for that accounting event; it cannot become a second invoice's
+      // source. This closes the creation-path reuse of historical renditions.
+      if (dto.document_id != null) {
+        const rendition = await trx
+          .selectFrom('sales_invoice_presentation_revision')
+          .select('sales_invoice_id')
+          .where('document_id', '=', dto.document_id)
+          .executeTakeFirst();
+        if (rendition) {
+          throw new ConflictException(
+            `Document ${dto.document_id} is a rendition of sales invoice ` +
+              `#${rendition.sales_invoice_id} and cannot be reused as a new invoice's source.`,
+          );
+        }
+      }
+
+      const inserted = await trx
+        .insertInto('sales_invoice')
+        .values({
+          customer_id: dto.customer_id ?? null,
+          invoice_number: dto.invoice_number,
+          gross_amount: dto.gross_amount,
+          vat_amount: dto.vat_amount,
+          currency: dto.currency,
+          tax_point_date: dto.tax_point_date,
+          due_date: dto.due_date ?? null,
+          document_vat_marking: dto.document_vat_marking ?? null,
+          document_id: dto.document_id ?? null,
+          supply_type: dto.supply_type ?? null,
+          service_place_rule: dto.service_place_rule ?? 'general',
+          status: 'draft',
+          sent_at: null,
+          voucher_id: null,
+          created_at: now,
+          updated_at: now,
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow();
+
+      // The original source is revision 1 from the moment the invoice exists.
+      // `document_id` itself is never rewritten afterwards.
+      const originalRevisionId =
+        await this.presentation.recordOriginalRevisionTx(
+          trx,
+          inserted.id,
+          inserted.document_id,
+          now,
+        );
+      if (originalRevisionId !== null) {
+        await trx
+          .updateTable('sales_invoice')
+          .set({ current_presentation_revision_id: originalRevisionId })
+          .where('id', '=', inserted.id)
+          .execute();
+      }
+      return inserted;
+    });
+    return this.getInvoiceById(row.id);
   }
 
   async getInvoices(): Promise<(SalesInvoice & { reconciled: boolean })[]> {
@@ -88,8 +130,11 @@ export class SalesInvoicesService {
     const reconciled = await this.reconciledVoucherIds(
       rows.map((r) => r.voucher_id),
     );
+    const renditions = await this.presentation.currentRenditions(
+      rows.map((r) => r.id),
+    );
     return rows.map((r) => ({
-      ...this.mapRow(r),
+      ...this.withCurrentRendition(this.mapRow(r), renditions.get(r.id)),
       reconciled: r.voucher_id != null && reconciled.has(r.voucher_id),
     }));
   }
@@ -125,7 +170,10 @@ export class SalesInvoicesService {
       throw new NotFoundException(`SalesInvoice ${id} not found`);
     }
 
-    return this.mapRow(row);
+    return this.withCurrentRendition(
+      this.mapRow(row),
+      await this.presentation.currentRendition(id),
+    );
   }
 
   /**
@@ -134,14 +182,57 @@ export class SalesInvoicesService {
    * a pending one must have its approval rejected first. Clears probe/junk drafts.
    */
   async deleteDraft(id: number): Promise<SalesInvoice> {
-    const invoice = await this.getInvoiceById(id);
-    if (invoice.status !== 'draft') {
-      throw new ConflictException(
-        `SalesInvoice ${id} is ${invoice.status}; only a draft invoice can be deleted ` +
-          `(a posted voucher is immutable — correct via reversal; reject a pending approval first).`,
-      );
-    }
-    await this.db.deleteFrom('sales_invoice').where('id', '=', id).execute();
+    // Re-read EVERYTHING inside the transaction: a send may land concurrently,
+    // and a sent invoice's delivery history must never be erased by deleting a
+    // still-`draft` row.
+    const invoice = await this.db.transaction().execute(async (trx) => {
+      const current = await trx
+        .selectFrom('sales_invoice')
+        .selectAll()
+        .where('id', '=', id)
+        .executeTakeFirst();
+      if (!current) {
+        throw new NotFoundException(`SalesInvoice ${id} not found`);
+      }
+      if (current.status !== 'draft') {
+        throw new ConflictException(
+          `SalesInvoice ${id} is ${current.status}; only a draft invoice can be deleted ` +
+            `(a posted voucher is immutable — correct via reversal; reject a pending approval first).`,
+        );
+      }
+      const sendEvent = await trx
+        .selectFrom('sales_invoice_send_event')
+        .select('id')
+        .where('sales_invoice_id', '=', id)
+        .executeTakeFirst();
+      if (current.sent_at !== null || sendEvent) {
+        throw new ConflictException(
+          `SalesInvoice ${id} has been sent — its recorded send/presentation history ` +
+            `is immutable, so the invoice is not deleted. Reverse/correct it instead.`,
+        );
+      }
+
+      const mapped = this.mapRow(current);
+
+      // Ordinary unsent draft: clear the pointer first (the invoice references
+      // the revision), then remove its revision rows while the parent is still
+      // `draft`. The DB triggers allow that only for an unsent draft.
+      await trx
+        .updateTable('sales_invoice')
+        .set({ current_presentation_revision_id: null })
+        .where('id', '=', id)
+        .execute();
+      await trx
+        .deleteFrom('sales_invoice_send_event')
+        .where('sales_invoice_id', '=', id)
+        .execute();
+      await trx
+        .deleteFrom('sales_invoice_presentation_revision')
+        .where('sales_invoice_id', '=', id)
+        .execute();
+      await trx.deleteFrom('sales_invoice').where('id', '=', id).execute();
+      return mapped;
+    });
     return invoice;
   }
 
@@ -330,18 +421,54 @@ export class SalesInvoicesService {
     return value === 'goods' || value === 'services' ? value : 'unknown';
   }
 
-  async sendInvoice(id: number): Promise<SalesInvoice> {
-    await this.getInvoiceById(id); // throws NotFoundException if missing
-
+  /**
+   * Mark the invoice sent and record WHICH rendition was sent. This sends no
+   * mail. The first send time is preserved — a later revision must not rewrite
+   * past delivery history — while every send attempt appends an immutable
+   * event naming the current revision (or NULL when the version is unknown).
+   */
+  async sendInvoice(
+    id: number,
+    actor: string = 'operator',
+  ): Promise<SalesInvoice> {
     const now = Math.floor(Date.now() / 1000);
-    const row = await this.db
-      .updateTable('sales_invoice')
-      .set({ sent_at: now, updated_at: now })
-      .where('id', '=', id)
-      .returningAll()
-      .executeTakeFirstOrThrow();
+    const row = await this.db.transaction().execute(async (trx) => {
+      const current = await trx
+        .selectFrom('sales_invoice')
+        .select(['id', 'sent_at', 'current_presentation_revision_id'])
+        .where('id', '=', id)
+        .executeTakeFirst();
+      if (!current) {
+        throw new NotFoundException(`SalesInvoice ${id} not found`);
+      }
 
-    return this.mapRow(row);
+      await trx
+        .insertInto('sales_invoice_send_event')
+        .values({
+          sales_invoice_id: id,
+          presentation_revision_id:
+            current.current_presentation_revision_id ?? null,
+          sent_at: now,
+          actor,
+          created_at: now,
+        })
+        .execute();
+
+      return trx
+        .updateTable('sales_invoice')
+        .set({
+          sent_at: current.sent_at ?? now,
+          updated_at: now,
+        })
+        .where('id', '=', id)
+        .returningAll()
+        .executeTakeFirstOrThrow();
+    });
+
+    return this.withCurrentRendition(
+      this.mapRow(row),
+      await this.presentation.currentRendition(id),
+    );
   }
 
   async updateInvoiceStatus(
@@ -487,7 +614,10 @@ export class SalesInvoicesService {
       return updated;
     });
 
-    return this.mapRow(row);
+    return this.withCurrentRendition(
+      this.mapRow(row),
+      await this.presentation.currentRendition(id),
+    );
   }
 
   /**
@@ -627,7 +757,10 @@ export class SalesInvoicesService {
       .returningAll()
       .executeTakeFirstOrThrow();
 
-    return this.mapRow(row);
+    return this.withCurrentRendition(
+      this.mapRow(row),
+      await this.presentation.currentRendition(id),
+    );
   }
 
   /**
@@ -690,21 +823,65 @@ export class SalesInvoicesService {
       document_id: row.document_id,
       supply_type: this.validateSupplyType(row.supply_type),
       service_place_rule: this.validateServicePlaceRule(row.service_place_rule),
+      current_document_id: row.document_id,
+      current_document_hash: null,
       created_at: row.created_at,
       updated_at: row.updated_at,
     };
   }
 
+  /** Merge the current rendition into a mapped invoice without mutating it. */
+  private withCurrentRendition(
+    invoice: SalesInvoice,
+    current?: {
+      revision_id: number | null;
+      document_id: number | null;
+      document_hash: string | null;
+    },
+  ): SalesInvoice {
+    return {
+      ...invoice,
+      current_document_id: current?.document_id ?? invoice.document_id,
+      current_document_hash: current?.document_hash ?? null,
+    };
+  }
+
+  /**
+   * The invoice this document belongs to — its ORIGINAL source or ANY
+   * presentation revision (current or superseded). Intake's idempotent replay
+   * uses this: without the revision arm, a `processed` rendition would fall
+   * through and be routed as a fresh sale on manual triage.
+   */
   async findByDocumentId(
     documentId: number,
   ): Promise<SalesInvoice | undefined> {
-    const row = await this.db
+    let row = await this.db
       .selectFrom('sales_invoice')
       .selectAll()
       .where('document_id', '=', documentId)
       .orderBy('id', 'asc')
       .executeTakeFirst();
-    return row ? this.mapRow(row) : undefined;
+    if (!row) {
+      const rendition = await this.db
+        .selectFrom('sales_invoice_presentation_revision')
+        .select('sales_invoice_id')
+        .where('document_id', '=', documentId)
+        .orderBy('id', 'asc')
+        .executeTakeFirst();
+      if (rendition) {
+        row = await this.db
+          .selectFrom('sales_invoice')
+          .selectAll()
+          .where('id', '=', rendition.sales_invoice_id)
+          .executeTakeFirst();
+      }
+    }
+    return row
+      ? this.withCurrentRendition(
+          this.mapRow(row),
+          await this.presentation.currentRendition(row.id),
+        )
+      : undefined;
   }
 
   private validateSupplyType(

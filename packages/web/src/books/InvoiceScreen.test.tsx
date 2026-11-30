@@ -92,6 +92,13 @@ function mountAt(
 }
 
 describe('InvoiceScreen', () => {
+  it('links to the CURRENT rendition when it differs from the original source', async () => {
+    mountAt({ document_id: 5, current_document_id: 77 });
+    expect(
+      await screen.findByRole('link', { name: /Current invoice PDF/ }),
+    ).toHaveAttribute('href', '/books/documents/77');
+  });
+
   it('renders hero and facts from the LIST row, document link, and both posted actions', async () => {
     mountAt();
     expect(
@@ -102,7 +109,7 @@ describe('InvoiceScreen', () => {
     expect(screen.getByText('18.07.2026')).toBeInTheDocument();
     expect(screen.getByText('🏦 Reconciled')).toBeInTheDocument();
     expect(
-      screen.getByRole('link', { name: /Source document/ }),
+      screen.getByRole('link', { name: /Current invoice PDF/ }),
     ).toHaveAttribute('href', '/books/documents/5');
     expect(
       screen.getByRole('button', { name: 'Correct…' }),

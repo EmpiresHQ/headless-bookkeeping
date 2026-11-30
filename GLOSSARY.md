@@ -23,3 +23,9 @@ _Avoid_: Current object state, proof of the object's present status
 **Current object state**:
 The business object's state at the time it is checked, including changes that happened after an earlier operation result was recorded.
 _Avoid_: Operation result, receipt (when referring to present status)
+
+**Presentation revision**: a preserved version of the customer-facing sales-invoice PDF whose accounting facts are unchanged. Replacing it changes what the customer receives, not what the books record.
+_Avoid_: cosmetic correction, PDF overwrite, replacement voucher
+
+**Current rendition**: the presentation revision a sales invoice currently serves to the customer. Earlier renditions remain in its history while the invoice exists; discarding an unsent draft also discards that draft's history. A rendition is not evidence for another accounting event.
+_Avoid_: current document (when it could mean the original source)

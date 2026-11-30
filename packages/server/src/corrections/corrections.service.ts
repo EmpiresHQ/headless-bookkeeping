@@ -22,8 +22,16 @@ import {
   Voucher,
   VoucherLine,
 } from '../ledger/voucher/types';
-import { CorrectionRequest, CorrectionResult } from './types';
+import {
+  CorrectionResult,
+  expenseCorrectionRequestSchema,
+  salesInvoiceCorrectionRequestSchema,
+  type FinancialPatch,
+  type ValidatedCorrectionRequest,
+} from './types';
 import { CorrectionParams } from './types/correction-params.type';
+import type { Expense } from '../expenses/types';
+import type { SalesInvoice } from '../sales-invoices/types';
 
 /**
  * The effective reporting target for a posted correction: the tax-point date
@@ -82,17 +90,26 @@ export class CorrectionsService {
     private readonly creditNotes: CreditNotesService,
   ) {}
 
+  /**
+   * Correct an expense. `request` is deliberately `unknown`: the HTTP DTO is
+   * not the only caller, so the service re-validates the exact same strict
+   * schema here. Nothing is read for mutation and no voucher is built until
+   * the request has passed this boundary.
+   */
   async correctExpense(
     id: number,
-    request: CorrectionRequest,
+    request: unknown,
   ): Promise<CorrectionResult> {
+    const parsed = this.parseRequest(expenseCorrectionRequestSchema, request);
     const expense = await this.expensesService.getExpenseById(id);
     return this.correctBusinessObject({
       objectType: 'expense',
       objectId: id,
       status: expense.status,
       voucherId: expense.voucher_id,
-      request,
+      request: parsed,
+      assertPatchEffective: (patch) =>
+        this.assertFinancialPatchEffective(patch, expense),
       updateDraft: (patch) => this.expensesService.updateDraft(id, patch),
       generateDraftVoucher: () => this.expensesService.generateDraftVoucher(id),
       previewPatchedDraft: (patch) =>
@@ -102,26 +119,24 @@ export class CorrectionsService {
     });
   }
 
+  /** Correct a sales invoice. See {@link correctExpense} for the boundary. */
   async correctSalesInvoice(
     id: number,
-    request: CorrectionRequest,
+    request: unknown,
   ): Promise<CorrectionResult> {
-    if (
-      request.patch &&
-      ['eu_vat_facts', 'service_place_rule', 'place_of_supply_country'].some(
-        (k) => k in request.patch!,
-      )
-    )
-      throw new BadRequestException(
-        'Purchase VAT facts belong to expense corrections',
-      );
+    const parsed = this.parseRequest(
+      salesInvoiceCorrectionRequestSchema,
+      request,
+    );
     const invoice = await this.salesInvoicesService.getInvoiceById(id);
     return this.correctBusinessObject({
       objectType: 'sales_invoice',
       objectId: id,
       status: invoice.status,
       voucherId: invoice.voucher_id,
-      request,
+      request: parsed,
+      assertPatchEffective: (patch) =>
+        this.assertFinancialPatchEffective(patch, invoice),
       updateDraft: (patch) => this.salesInvoicesService.updateDraft(id, patch),
       generateDraftVoucher: () =>
         this.salesInvoicesService.generateDraftVoucher(id),
@@ -132,22 +147,74 @@ export class CorrectionsService {
     });
   }
 
+  /**
+   * Fail-closed runtime validation shared by every caller. A Zod failure is a
+   * 400 before anything is loaded or written; a caller that bypasses the HTTP
+   * pipe cannot smuggle in an unsupported kind or an unknown field.
+   */
+  private parseRequest(
+    schema:
+      | typeof expenseCorrectionRequestSchema
+      | typeof salesInvoiceCorrectionRequestSchema,
+    request: unknown,
+  ): ValidatedCorrectionRequest {
+    const parsed = schema.safeParse(request);
+    if (parsed.success) return parsed.data;
+    const message = parsed.error.issues
+      .map((issue) =>
+        issue.path.length
+          ? `${issue.path.join('.')}: ${issue.message}`
+          : issue.message,
+      )
+      .join('; ');
+    throw new BadRequestException(message || 'Invalid correction request');
+  }
+
+  /**
+   * Reject a financial correction whose supplied fields all equal the object's
+   * current facts. It would mint a reversal and a replacement for no change,
+   * so it is refused BEFORE the mutation — never accepted as a no-op.
+   */
+  private assertFinancialPatchEffective(
+    patch: FinancialPatch,
+    object: Expense | SalesInvoice,
+  ): void {
+    const current: Record<string, unknown> = object as unknown as Record<
+      string,
+      unknown
+    >;
+    const changed = Object.entries(patch).some(
+      ([key, value]) => !deepEqual(current[key], value),
+    );
+    if (!changed) {
+      throw new BadRequestException(
+        'The financial patch does not change any financial fact — ' +
+          'nothing would be corrected, so no reversal or replacement was created. ' +
+          'Change at least one amount or financial fact, or request a reversal.',
+      );
+    }
+  }
+
   private async correctBusinessObject(
     params: CorrectionParams,
   ): Promise<CorrectionResult> {
     const { request, status, voucherId } = params;
 
-    // 1. Cosmetic
-    if (request.kind === 'cosmetic') {
-      return { outcome: 'cosmetic_attachment_replaced' };
-    }
-
-    // 5. Credit note — delegate to CreditNotesService
+    // 1. Credit note — delegate to CreditNotesService. The strict DTO already
+    // guarantees the payload is present and well-shaped.
     if (request.kind === 'credit_note') {
+      const creditNote = request.creditNote;
+      if (!creditNote) {
+        // Unreachable through either the DTO or parseRequest, but the service
+        // stays fail-closed for any future caller.
+        throw new BadRequestException(
+          'A credit_note correction requires a creditNote payload',
+        );
+      }
       const cn = await this.creditNotes.create({
         credits_object_type: params.objectType,
         credits_object_id: params.objectId,
-        ...request.creditNote!,
+        ...creditNote,
       });
       return { outcome: 'credit_note_created', creditNoteId: cn.id };
     }
@@ -163,11 +230,34 @@ export class CorrectionsService {
       return { outcome: 'unsupported_status' };
     }
 
+    // 2. Financial. A supplied patch must change at least one object fact; a
+    // no-patch request is considered only for a posted object (below), where
+    // the fresh financial/VAT projection must differ from the original.
+    // A corrected object is terminal (ADR-0006). Every further financial
+    // request — even one that repeats the same patch values now stored on the
+    // object — returns the documented `unsupported_status` outcome and writes
+    // nothing. This check deliberately precedes the no-op-patch refusal so a
+    // retry keeps its historical contract.
+    if (status === 'reversed') {
+      return { outcome: 'unsupported_status' };
+    }
+
+    const patch = request.patch;
+    if (patch) {
+      // A supplied patch must change at least one object fact.
+      params.assertPatchEffective(patch);
+    } else if (status === 'draft' || status === 'pending') {
+      // No posted projection exists to re-derive, so an empty financial
+      // correction on a draft changes nothing.
+      throw new BadRequestException(
+        'A financial correction of a draft requires a patch — nothing would change.',
+      );
+    }
+
     // 3. Financial + draft/pending
     if (status === 'draft' || status === 'pending') {
-      if (request.patch) {
-        await params.updateDraft(request.patch);
-      }
+      // The branch above guarantees `patch` here.
+      await params.updateDraft(patch as FinancialPatch);
       const draft = await params.generateDraftVoucher();
       return { outcome: 'draft_edited', draftVoucher: draft };
     }
@@ -290,6 +380,27 @@ export class CorrectionsService {
     const correctedDraft = await params.previewPatchedDraft(
       request.patch ?? {},
     );
+
+    // A financial request with NO object patch is allowed only when the fresh
+    // financial/VAT projection genuinely differs from the posted original
+    // (legacy acquisition origin resolved, input-VAT entitlement changed). If
+    // it projects to the same voucher, it is the empty correction that must be
+    // rejected BEFORE any reversal/replacement mutation.
+    if (request.patch === undefined) {
+      const appears = await this.projectionDiffers(
+        correctedDraft,
+        originalVoucher,
+        originalLines,
+      );
+      if (!appears) {
+        throw new BadRequestException(
+          'The financial correction produces no change — the freshly generated ' +
+            'projection matches the posted voucher. Supply a financial patch or ' +
+            'correct the facts it is derived from.',
+        );
+      }
+    }
+
     correctedDraft.voucher_number = `${originalVoucher.voucher_number}-COR`;
     correctedDraft.tax_point_date = target.taxPointDate;
     correctedDraft.corrects_object_type = params.objectType;
@@ -485,6 +596,85 @@ export class CorrectionsService {
       .execute();
   }
 
+  /**
+   * True iff a freshly generated corrected draft differs from the posted
+   * voucher in any financial/VAT projection fact. Used only for a financial
+   * correction with NO object patch: such a request is legitimate when an
+   * external fact changed the projection (supplier acquisition origin, the
+   * organisation's input-VAT entitlement), and is an empty correction when it
+   * reproduces the same entry.
+   */
+  private async projectionDiffers(
+    corrected: DraftVoucher,
+    original: Voucher,
+    originalLines: VoucherLine[],
+  ): Promise<boolean> {
+    if (corrected.tax_point_date !== original.tax_point_date) return true;
+
+    // Compare PARSED values with structural equality. Two VAT decisions whose
+    // JSON keys were merely written in a different order are the same decision;
+    // letting key order authorize an otherwise empty correction would be a
+    // correctness hole.
+    const originalDecision = original.vat_decision
+      ? (JSON.parse(original.vat_decision) as unknown)
+      : null;
+    if (!deepEqual(corrected.vat_decision ?? null, originalDecision))
+      return true;
+
+    const draftEntitlement = corrected.input_vat_entitlement ?? null;
+    const originalEntitlement =
+      original.input_vat_deduction_numerator !== null &&
+      original.input_vat_deduction_denominator !== null &&
+      original.input_vat_entitlement_basis !== null
+        ? {
+            numerator: original.input_vat_deduction_numerator,
+            denominator: original.input_vat_deduction_denominator,
+            basis: original.input_vat_entitlement_basis,
+          }
+        : null;
+    if (!deepEqual(draftEntitlement, originalEntitlement)) {
+      return true;
+    }
+
+    const accountIds = [...new Set(originalLines.map((l) => l.account_id))];
+    const accounts = await this.accountService.getAccountsByIds(accountIds);
+    const codeById = new Map(accounts.map((a) => [a.id, a.code]));
+    const originalSignature = originalLines
+      .map((l) =>
+        this.lineSignature({
+          ...l,
+          account_code: codeById.get(l.account_id) ?? '',
+        }),
+      )
+      .sort();
+    const correctedSignature = corrected.lines
+      .map((l) => this.lineSignature(l))
+      .sort();
+    return (
+      JSON.stringify(originalSignature) !== JSON.stringify(correctedSignature)
+    );
+  }
+
+  private lineSignature(line: {
+    account_code: string;
+    amount: number;
+    currency: string;
+    base_amount: number;
+    fx_rate: number;
+    vat_code?: string | null;
+    is_debit: boolean;
+  }): string {
+    return JSON.stringify([
+      line.account_code,
+      line.amount,
+      line.currency,
+      line.base_amount,
+      line.fx_rate,
+      line.vat_code ?? null,
+      line.is_debit,
+    ]);
+  }
+
   private async buildReversalDraft(
     original: Voucher,
     taxPointDate: string,
@@ -542,4 +732,31 @@ export class CorrectionsService {
           : null,
     };
   }
+}
+
+/**
+ * Structural equality for the patch-vs-current check. Object key order from a
+ * JSON column must never decide whether two VAT-fact objects are "the same".
+ */
+function deepEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (a == null || b == null) return a == null && b == null;
+  if (typeof a !== typeof b) return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) {
+      return false;
+    }
+    return a.every((value, index) => deepEqual(value, b[index]));
+  }
+  if (typeof a === 'object' && typeof b === 'object') {
+    const aObj = a as Record<string, unknown>;
+    const bObj = b as Record<string, unknown>;
+    const aKeys = Object.keys(aObj).sort();
+    const bKeys = Object.keys(bObj).sort();
+    if (aKeys.length !== bKeys.length) return false;
+    return aKeys.every(
+      (key, index) => key === bKeys[index] && deepEqual(aObj[key], bObj[key]),
+    );
+  }
+  return false;
 }

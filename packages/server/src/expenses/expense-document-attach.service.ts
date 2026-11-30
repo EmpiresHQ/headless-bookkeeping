@@ -535,6 +535,18 @@ export class ExpenseDocumentAttachService {
       .executeTakeFirst();
     if (invoice) return `it is the source of sales invoice #${invoice.id}`;
 
+    // A customer-facing invoice rendition (current OR superseded) is evidence
+    // for that sales invoice (issue #429) and must never be attached to an
+    // expense. Old revisions are protected exactly like the current one.
+    const rendition = await executor
+      .selectFrom('sales_invoice_presentation_revision')
+      .select(['sales_invoice_id', 'revision_number'])
+      .where('document_id', '=', doc.id)
+      .executeTakeFirst();
+    if (rendition) {
+      return `it is a rendition of sales invoice #${rendition.sales_invoice_id}`;
+    }
+
     const allowance = await executor
       .selectFrom('allowance')
       .select('id')

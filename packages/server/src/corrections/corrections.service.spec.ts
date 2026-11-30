@@ -88,20 +88,29 @@ describe('CorrectionsService (unit)', () => {
   });
 
   describe('branch selection', () => {
-    it('cosmetic → cosmetic_attachment_replaced', async () => {
-      mockExpensesService.getExpenseById.mockResolvedValue({
-        id: 1,
-        status: 'posted',
-        voucher_id: 10,
-      });
-
-      const request: CorrectionRequest = {
+    it('retired cosmetic kind is rejected before any read or write', async () => {
+      const request = {
         kind: 'cosmetic',
         reason: 'Better scan uploaded',
+      } as unknown as CorrectionRequest;
+
+      await expect(service.correctExpense(1, request)).rejects.toThrow(/kind/i);
+      expect(mockExpensesService.getExpenseById).not.toHaveBeenCalled();
+      expect(mockPostingService.postVouchersAtomic).not.toHaveBeenCalled();
+    });
+
+    it('unsupported metadata kind with a document_id patch is rejected before mutation', async () => {
+      const request = {
+        kind: 'metadata',
+        reason: 'Replace the customer-facing PDF only',
+        patch: { document_id: 456 },
       };
 
-      const result = await service.correctExpense(1, request);
-      expect(result.outcome).toBe('cosmetic_attachment_replaced');
+      await expect(service.correctExpense(1, request)).rejects.toThrow(
+        /kind|document_id/i,
+      );
+      expect(mockExpensesService.getExpenseById).not.toHaveBeenCalled();
+      expect(mockPostingService.postVouchersAtomic).not.toHaveBeenCalled();
     });
 
     it('delegates a credit_note correction request to CreditNotesService', async () => {
@@ -381,6 +390,7 @@ describe('CorrectionsService (unit)', () => {
       const request: CorrectionRequest = {
         kind: 'financial',
         reason: 'Try again',
+        patch: { gross_amount: 20000 },
       };
 
       const result = await service.correctExpense(1, request);
@@ -598,6 +608,107 @@ describe('CorrectionsService (unit)', () => {
         }),
       ).rejects.toThrow(/reversal\/correction and cannot be corrected again/i);
 
+      expect(mockPostingService.postVouchersAtomic).not.toHaveBeenCalled();
+    });
+  });
+  describe('financial correction with NO object patch', () => {
+    const originalLines = [
+      {
+        id: 100,
+        voucher_id: 10,
+        account_id: 1,
+        amount: 10000,
+        currency: 'EUR',
+        base_amount: 10000,
+        fx_rate: 1,
+        fx_rate_date: null,
+        fx_rate_source: null,
+        vat_code: 'EE_INPUT_24',
+        is_debit: true,
+      },
+      {
+        id: 101,
+        voucher_id: 10,
+        account_id: 2,
+        amount: 10000,
+        currency: 'EUR',
+        base_amount: 10000,
+        fx_rate: 1,
+        fx_rate_date: null,
+        fx_rate_source: null,
+        vat_code: null,
+        is_debit: false,
+      },
+    ];
+
+    function arrangePostedExpense(
+      originalVatDecision: string | null,
+      correctedVatDecision: unknown,
+    ): void {
+      mockExpensesService.getExpenseById.mockResolvedValue({
+        id: 1,
+        status: 'posted',
+        voucher_id: 10,
+      });
+      mockVoucherRepository.getVoucherById.mockResolvedValue({
+        id: 10,
+        voucher_number: 'V-2026-001',
+        tax_point_date: '2026-03-15',
+        posted_at: 1710000000,
+        previous_hash: 'abc',
+        reverses_id: null,
+        corrects_object_type: null,
+        corrects_object_id: null,
+        vat_decision: originalVatDecision,
+        input_vat_entitlement_basis: null,
+        input_vat_deduction_numerator: null,
+        input_vat_deduction_denominator: null,
+        reason: null,
+      });
+      mockVoucherLineRepository.getLinesByVoucherId.mockResolvedValue(
+        originalLines,
+      );
+      mockAccountService.getAccountsByIds.mockResolvedValue([
+        { id: 1, code: 'EXPENSE_SOFTWARE' },
+        { id: 2, code: 'AP' },
+      ]);
+      mockPeriodLock.findLockedPeriod.mockResolvedValue(null);
+      mockExpensesService.previewPatchedDraft.mockResolvedValue({
+        tax_point_date: '2026-03-15',
+        vat_decision: correctedVatDecision,
+        lines: originalLines.map((line) => ({
+          account_code: line.account_id === 1 ? 'EXPENSE_SOFTWARE' : 'AP',
+          amount: line.amount,
+          currency: line.currency,
+          base_amount: line.base_amount,
+          fx_rate: line.fx_rate,
+          vat_code: line.vat_code,
+          is_debit: line.is_debit,
+        })),
+      } as DraftVoucher);
+    }
+
+    it('rejects an identical freshly generated projection before posting', async () => {
+      arrangePostedExpense(null, undefined);
+
+      await expect(
+        service.correctExpense(1, {
+          kind: 'financial',
+          reason: 'nothing actually changed',
+        }),
+      ).rejects.toThrow(/produces no change/i);
+      expect(mockPostingService.postVouchersAtomic).not.toHaveBeenCalled();
+    });
+
+    it('rejects a decision that differs only by JSON key order', async () => {
+      arrangePostedExpense(JSON.stringify({ b: 2, a: 1 }), { a: 1, b: 2 });
+
+      await expect(
+        service.correctExpense(1, {
+          kind: 'financial',
+          reason: 'key order is not a correction',
+        }),
+      ).rejects.toThrow(/produces no change/i);
       expect(mockPostingService.postVouchersAtomic).not.toHaveBeenCalled();
     });
   });

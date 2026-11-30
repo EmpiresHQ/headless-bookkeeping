@@ -19,13 +19,11 @@ import { LookupNotice } from '../ui/Lookup';
 import { Sheet } from '../ui/Sheet';
 import { toastErr, toastOk } from '../ui/toast';
 
-type Kind = 'financial' | 'cosmetic' | 'credit_note';
+type Kind = 'financial' | 'credit_note';
 
 const EXPLAIN: Record<Kind, string> = {
   financial:
     'Reverses the posted entry and posts the corrected figures; this document is then marked “corrected” and can’t be corrected again. If its period is locked, the correction is dated into the current open period.',
-  cosmetic:
-    'For a problem that doesn’t affect the figures. Nothing changes in the books and nothing is saved — not even the reason. If the amounts or category are wrong, choose Financial.',
   credit_note:
     'Issues a negative document against this one; the original stays posted. Opens the credit-note form with this document preselected.',
 };
@@ -85,27 +83,20 @@ export function CorrectSheet({
     grossParsed > 0 &&
     vatParsed !== null &&
     vatParsed >= 0;
-  const canSubmit =
-    reason.trim() !== '' && (kind === 'cosmetic' || financialValid);
+  const canSubmit = reason.trim() !== '' && financialValid;
   const sign = objectType === 'expense' ? '−' : '+';
 
   const submit = () => {
     if (!canSubmit) return;
-    const req: CorrectionRequest =
-      kind === 'cosmetic'
-        ? { kind: 'cosmetic', reason: reason.trim() }
-        : {
-            kind: 'financial',
-            reason: reason.trim(),
-            patch: {
-              gross_amount: grossParsed as number,
-              vat_amount: vatParsed as number,
-              ...(objectType === 'expense' && cat !== ''
-                ? { category: cat }
-                : {}),
-            },
-          };
-    const submittedKind = kind;
+    const req: CorrectionRequest = {
+      kind: 'financial',
+      reason: reason.trim(),
+      patch: {
+        gross_amount: grossParsed as number,
+        vat_amount: vatParsed as number,
+        ...(objectType === 'expense' && cat !== '' ? { category: cat } : {}),
+      },
+    };
     const submittedGross = grossParsed;
     op.run(
       async (ctx) => {
@@ -130,8 +121,6 @@ export function CorrectSheet({
             toastOk(
               'Correction landed in the current open period — the original period is locked',
             );
-          } else if (submittedKind === 'cosmetic') {
-            toastOk('Nothing saved — the books are unchanged');
           } else {
             toastOk(
               `Correction posted · ${sign}${centsToEuroInput(submittedGross as number)} €`,
@@ -159,7 +148,6 @@ export function CorrectSheet({
           {(
             [
               ['financial', 'Financial — amounts or category are wrong'],
-              ['cosmetic', 'Cosmetic — the figures are right'],
               ['credit_note', 'Credit note — credit part or all of it'],
             ] as const
           ).map(([k, label]) => (
@@ -236,14 +224,7 @@ export function CorrectSheet({
                 )}
               </>
             )}
-            <Field
-              label="Reason"
-              hint={
-                kind === 'cosmetic'
-                  ? 'Required, but not saved anywhere'
-                  : 'Required — it lands in the audit trail'
-              }
-            >
+            <Field label="Reason" hint="Required — it lands in the audit trail">
               <textarea
                 className={INPUT_CLS}
                 rows={2}
@@ -258,11 +239,9 @@ export function CorrectSheet({
               disabled={!canSubmit}
               onClick={submit}
             >
-              {kind === 'cosmetic'
-                ? 'Confirm — nothing will be saved'
-                : `Post correction · ${sign}${
-                    grossParsed !== null ? centsToEuroInput(grossParsed) : gross
-                  } €`}
+              {`Post correction · ${sign}${
+                grossParsed !== null ? centsToEuroInput(grossParsed) : gross
+              } €`}
             </Button>
           </>
         )}

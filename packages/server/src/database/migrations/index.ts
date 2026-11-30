@@ -89,6 +89,7 @@ import * as m087 from './087_canonical_bank_journal';
 
 import * as m089 from './089_create_expense_create_operation';
 import * as m090 from './090_create_bank_mapping_profile';
+import * as m091 from './091_create_sales_invoice_presentation_revision';
 
 export const migrations: Record<string, Migration> = {
   '001_create_organization': m001,
@@ -179,4 +180,5 @@ export const migrations: Record<string, Migration> = {
   '088_add_expense_eu_vat_facts': m088,
   '089_create_expense_create_operation': m089,
   '090_create_bank_mapping_profile': m090,
+  '091_create_sales_invoice_presentation_revision': m091,
 };

@@ -219,13 +219,13 @@ export function InvoiceScreen() {
         />
       </ListGroup>
 
-      {inv.document_id != null && (
+      {(inv.current_document_id ?? inv.document_id) != null && (
         <ListGroup label="Document">
           <ListRow
-            to={`/books/documents/${inv.document_id}`}
+            to={`/books/documents/${inv.current_document_id ?? inv.document_id}`}
             leading={<span aria-hidden>📄</span>}
-            title="Source document"
-            subtitle="Open the document detail"
+            title="Current invoice PDF"
+            subtitle="Open the current customer-facing document"
           />
         </ListGroup>
       )}

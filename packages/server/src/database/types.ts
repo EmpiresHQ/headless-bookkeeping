@@ -11,6 +11,8 @@ export interface Database {
   expense: ExpenseTable;
   expense_create_operation: ExpenseCreateOperationTable;
   sales_invoice: SalesInvoiceTable;
+  sales_invoice_presentation_revision: SalesInvoicePresentationRevisionTable;
+  sales_invoice_send_event: SalesInvoiceSendEventTable;
   override: OverrideTable;
   policy_config: PolicyConfigTable;
   reporting_period: ReportingPeriodTable;
@@ -181,8 +183,51 @@ export interface SalesInvoiceTable {
   // the plugin refuses to auto-classify. Generated: migration 076 gives the
   // column DEFAULT 'general', so an insert may omit it.
   service_place_rule: Generated<string>;
+  // The rendition the customer currently receives (migration 091, issue #429).
+  // NULL for an invoice with no document at all. `document_id` above remains
+  // the immutable ORIGINAL source.
+  current_presentation_revision_id: number | null;
   created_at: number;
   updated_at: number;
+}
+
+/**
+ * One append-only sales-invoice presentation revision (issue #429). The first
+ * row is the original source document; later rows select or upload a revised
+ * customer-facing PDF. No voucher, VAT, period or status is represented here:
+ * a presentation revision is metadata about the document, not an accounting
+ * event.
+ */
+export interface SalesInvoicePresentationRevisionTable {
+  id: Generated<number>;
+  sales_invoice_id: number;
+  revision_number: number;
+  document_id: number;
+  // SHA-256 of the document at revision time.
+  document_hash: string;
+  previous_revision_id: number | null;
+  // 'original' | 'selected' | 'uploaded'
+  source: string;
+  actor: string;
+  reason: string;
+  // NULL for the original row; unique per invoice otherwise.
+  idempotency_key: string | null;
+  request_fingerprint: string | null;
+  created_at: number;
+}
+
+/**
+ * A send attempt recorded by POST /api/sales-invoices/:id/send (marks sent
+ * only; no mail is sent). `presentation_revision_id` is NULL when the version
+ * sent is unknown — historical sends are NOT retroactively assigned a version.
+ */
+export interface SalesInvoiceSendEventTable {
+  id: Generated<number>;
+  sales_invoice_id: number;
+  presentation_revision_id: number | null;
+  sent_at: number;
+  actor: string;
+  created_at: number;
 }
 
 export interface ExpenseTable {
