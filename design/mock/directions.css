@@ -68,3 +68,5 @@ body[data-design="quiet"]{--ink:#252a34;--muted:#747c8a;--line:#e8ebf0;--bg:#fff
 .contact-ocr-note{padding:14px 16px;margin-bottom:20px;background:#f2f5fc;border-radius:8px;font-size:13px;line-height:1.5}.contact-ocr-note p{margin:6px 0 0;color:#637089}
 
 .draft-vat-select{width:230px;font-size:12px}.vat-table code{font-size:11px;overflow-wrap:anywhere}.vat-table{min-width:650px}
+
+.vat-project-preview{margin:20px 0}.vat-project-preview table{font-size:12px}.overview-card-head:has([data-vat-project]){flex-wrap:wrap;gap:12px}.vat-project-preview .summary-line{gap:16px}

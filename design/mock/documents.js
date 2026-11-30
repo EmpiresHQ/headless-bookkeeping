@@ -40,7 +40,7 @@ document.addEventListener('submit',e=>{
  }
  const d=draftData('draft-'+id);if(!d||!['draft','pending'].includes(d.phase)){document.querySelector('#document-edit-error').textContent='Документ уже проведён. Используйте исправление.';return;}
  const changed=['date','amount','vat','currency','category'].some(k=>d[k]!==patch[k]);
- draftSave({...d,...patch,checked:false,lines:changed?[]:d.lines});documentGo(id,'details');notify('Изменения сохранены в макете');
+ draftSave({...d,...patch,checked:false,taxWorksheet:changed?null:d.taxWorksheet,taxPrevious:null,lines:changed?[]:d.lines});documentGo(id,'details');notify('Изменения сохранены в макете');
 });
 
 document.addEventListener('input',e=>{if(e.target.closest('#document-edit-form'))document.querySelector('#document-edit-error').textContent='';});

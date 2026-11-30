@@ -241,3 +241,9 @@ The manual entry editor no longer asks for a free-text VAT code without a code d
 ### VAT directory
 
 `#/vat` is a read-only catalog mirroring EstoniaCountryPlugin.VAT_RATES and the kernel NULL_STANDARD sentinel. Search by label/code, filter purchase/sale, open explanations. Draft lines select descriptive labels and retain the underlying code on save/add/remove. Current configured rates are not historical rate rules. Legacy reverse-charge is visible but unavailable for new selections; OSS is explicitly unavailable. No tax calculation or automatic tax lines are implied. Verified directory, filtering, details, selection persistence and page overflow at 1440/390 px.
+
+### Reverse-charge worksheet
+
+Purchase entry editor offers an explicit reverse-charge preview for EUR purchases with zero supplier VAT from 2025-07-01, using the current 24% code. Accountant selects EU/non-EU, confirms rate, deduction percentage and cost/asset account. No default deduction entitlement. Calculates integer-cent self-assessed tax, deductible tax and non-deductible cost separately; AP stays equal to document amount. Non-deductible cost uses NULL_STANDARD to avoid duplicating the taxable base. This is a manual mock worksheet, not HBK tax eligibility or historical rate resolution; OSS and other templates remain unavailable.
+
+Apply explicitly replaces all draft lines; cancel keeps the existing editor intact. Undo restores prior lines until another edit. Economic document edits clear the worksheet. Nothing is written to HBK. Browser checks at 1440/390 px cover 0/50/100% deductions, balance, save, undo and rejection of supplier VAT.
