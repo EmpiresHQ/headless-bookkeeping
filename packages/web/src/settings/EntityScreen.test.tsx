@@ -266,7 +266,7 @@ describe('EntityScreen (asset §8 card)', () => {
   it('bad :id → honest not-found, no fetch storm', async () => {
     mount('banana');
     expect(
-      await screen.findByText('This entity does not exist'),
+      await screen.findByText('This counterparty does not exist'),
     ).toBeInTheDocument();
     expect(getEntity).not.toHaveBeenCalled();
   });

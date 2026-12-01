@@ -1,8 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { deleteEntity, type Entity } from '../api';
-import { signedEuros } from '../lib/money';
+import { signedMoney } from '../lib/money';
 import { useSheet } from '../lib/useSheet';
 import {
   aliasesOf,
@@ -20,14 +20,17 @@ import { Button } from '../ui/Button';
 import { Chip } from '../ui/Chip';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { EmptyState, SkeletonRows } from '../ui/Feedback';
-import { GroupLabel, KeyValue, ListGroup, ListRow, READABLE } from '../ui/List';
+import { KeyValue, ListRow } from '../ui/List';
 import { LoadError, RefetchError } from '../ui/LoadError';
 import { toastErr, toastOk } from '../ui/toast';
 import { AddAliasSheet } from './AddAliasSheet';
 import { EditEntitySheet } from './EditEntitySheet';
 import { usePendingOperation } from '../lib/pendingOperation';
+import { useScreenEntry } from '../lib/screenEntry';
 
-/** /settings/entities/:id — asset §8: identity + links + memory in one card. */
+/** /settings/entities/:id — the counterparty's own card (packet 05a): its
+ *  identity and tax facts, the books it already appears in, its aliases and
+ *  the Edit/Delete actions, grouped in bounded white sections. */
 /** Labels for entity.tax_status — 'unknown' (and a never-recorded NULL) reads
  *  as "Not recorded", never as "Consumer". */
 const TAX_STATUS_LABEL: Record<string, string> = {
@@ -36,16 +39,32 @@ const TAX_STATUS_LABEL: Record<string, string> = {
   unknown: 'Not recorded',
 };
 
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section>
+      <h2 className="mb-1.5 px-1 text-[11px] font-semibold uppercase tracking-wide text-ink-2">
+        {title}
+      </h2>
+      <div className="overflow-hidden rounded-lg border border-line bg-surface">
+        {children}
+      </div>
+    </section>
+  );
+}
+
 export function EntityScreen() {
   const { id: idParam } = useParams();
   const valid = idParam !== undefined && /^\d+$/.test(idParam);
   const id = valid ? Number(idParam) : 0;
   const entityQ = useEntityDetail(id, valid);
+  // A new entry starts at its top with focus on the page title once the
+  // record has settled (issue #357) — loading, error and detail alike.
+  useScreenEntry(!valid || entityQ.data !== undefined || entityQ.isError);
 
   if (!valid) {
     return (
       <Frame>
-        <EmptyState icon="❓" title="This entity does not exist" />
+        <EmptyState icon="❓" title="This counterparty does not exist" />
       </Frame>
     );
   }
@@ -76,10 +95,14 @@ export function EntityScreen() {
   );
 }
 
-function Frame({ children }: { children: React.ReactNode }) {
+function Frame({ children }: { children: ReactNode }) {
   return (
-    <div className="mx-auto max-w-3xl pb-6">
-      <ScreenHeader title="Entity" backTo="/settings/entities" />
+    <div className="mx-auto max-w-4xl pb-8">
+      <ScreenHeader
+        title="Counterparty"
+        heading="Counterparty"
+        backTo="/settings/entities"
+      />
       {children}
     </div>
   );
@@ -117,6 +140,15 @@ function EntityCard({ entity }: { entity: Entity }) {
     entity.role === 'supplier'
       ? classificationMemory(expensesQ.data ?? [], entity.id)
       : null;
+  const isTeam = entity.role === 'employee' || entity.role === 'director';
+  // A supplier/customer always has a tax-status fact to state; a team
+  // member only when an identifier is recorded.
+  const hasIdentity =
+    regKey !== null ||
+    email !== null ||
+    tg !== null ||
+    entity.role === 'supplier' ||
+    entity.role === 'customer';
 
   const onDelete = () => {
     const { id, name } = entity;
@@ -139,11 +171,11 @@ function EntityCard({ entity }: { entity: Entity }) {
 
   return (
     <>
-      <div className="px-5 pb-3 pt-1 text-center">
-        <p className={`text-[21px] font-extrabold ${READABLE}`}>
+      <header className="px-4 pb-3 pt-1 sm:px-5">
+        <h2 className="text-[21px] font-semibold leading-tight [overflow-wrap:anywhere]">
           {entity.name}
-        </p>
-        <p className="mt-1 flex items-center justify-center gap-2 text-[13px] text-ink-2">
+        </h2>
+        <p className="mt-1 flex flex-wrap items-center gap-2 text-[12.5px] text-ink-2">
           <Chip tone={ROLE_TONE[entity.role]}>{ROLE_LABEL[entity.role]}</Chip>
           <span>
             {entity.country}
@@ -153,56 +185,73 @@ function EntityCard({ entity }: { entity: Entity }) {
               : ''}
           </span>
         </p>
-      </div>
+      </header>
 
-      <ListGroup>
-        {regKey !== null && <KeyValue k="Registration key" v={regKey} />}
-        {(entity.role === 'customer' || entity.role === 'supplier') && (
-          <KeyValue
-            k="Tax status"
-            v={TAX_STATUS_LABEL[entity.tax_status ?? 'unknown'] ?? 'Unknown'}
-          />
+      <div className="space-y-4 px-4 pb-5 sm:px-5">
+        {hasIdentity && (
+          <Section title="Identity">
+            {regKey !== null && <KeyValue k="Registration key" v={regKey} />}
+            {(entity.role === 'customer' || entity.role === 'supplier') && (
+              <KeyValue
+                k="Tax status"
+                v={
+                  TAX_STATUS_LABEL[entity.tax_status ?? 'unknown'] ?? 'Unknown'
+                }
+              />
+            )}
+            {email !== null && <KeyValue k="Email" v={email} />}
+            {tg !== null && <KeyValue k="Telegram id" v={tg} />}
+            {regKey !== null && (
+              <p className="border-t border-line px-3.5 py-2.5 text-[12px] text-ink-2">
+                The registration key is the strong identity documents and bank
+                lines match against — it cannot be changed.
+              </p>
+            )}
+            {(email !== null || tg !== null) && (
+              <p className="border-t border-line px-3.5 py-2.5 text-[12px] text-ink-2">
+                Identity fields are set at creation and are read-only here.
+              </p>
+            )}
+          </Section>
         )}
-        {email !== null && <KeyValue k="Email" v={email} />}
-        {tg !== null && <KeyValue k="Telegram id" v={tg} />}
+
         {stats !== null && (
-          <ListRow
-            to={
-              entity.role === 'supplier'
-                ? `/books?seg=expenses&${bookingsQuery}`
-                : `/books?seg=invoices&${bookingsQuery}`
-            }
-            title={`${stats.label} · ${stats.count}`}
-            subtitle="Posted and pending — drafts not counted"
-            trailing={
-              <span className="whitespace-nowrap font-bold tabular-nums">
-                {signedEuros(
-                  entity.role === 'supplier'
-                    ? -stats.totalCents
-                    : stats.totalCents,
-                )}
-              </span>
-            }
-          />
+          <Section title="Documents">
+            <ListRow
+              to={
+                entity.role === 'supplier'
+                  ? `/books?seg=expenses&${bookingsQuery}`
+                  : `/books?seg=invoices&${bookingsQuery}`
+              }
+              title={`${stats.label} · ${stats.count}`}
+              subtitle="Posted and pending — drafts not counted"
+              trailing={
+                // One figure per currency — never one cross-currency sum.
+                // A very long amount wraps (between number and currency, or
+                // inside one token at 320px) instead of overflowing; the
+                // stored digits are never shortened or rounded.
+                <span className="flex min-w-0 max-w-full flex-wrap justify-end gap-x-2 font-bold tabular-nums">
+                  {stats.totals.length === 0 ? (
+                    <span className="min-w-0 [overflow-wrap:anywhere]">—</span>
+                  ) : (
+                    stats.totals.map((t) => (
+                      <span
+                        key={t.currency}
+                        className="min-w-0 [overflow-wrap:anywhere]"
+                      >
+                        {signedMoney(t.cents, t.currency)}
+                      </span>
+                    ))
+                  )}
+                </span>
+              }
+            />
+          </Section>
         )}
-      </ListGroup>
-      {regKey !== null && (
-        <p className="mx-6 -mt-2 mb-3.5 text-[12px] text-ink-2">
-          The registration key is the strong identity documents and bank lines
-          match against — it cannot be changed.
-        </p>
-      )}
-      {email !== null && (
-        <p className="mx-6 -mt-2 mb-3.5 text-[12px] text-ink-2">
-          Identity fields are set at creation and are read-only here.
-        </p>
-      )}
 
-      {entity.role !== 'employee' && entity.role !== 'director' && (
-        <>
-          <GroupLabel>Aliases — how documents name it</GroupLabel>
-          <div className="mx-3.5 mb-3.5 rounded-2xl bg-surface p-3.5">
-            <div className="flex flex-wrap items-center gap-1.5">
+        {!isTeam && (
+          <Section title="Aliases — how documents name it">
+            <div className="flex flex-wrap items-center gap-1.5 p-3.5">
               {aliases.map((a) => (
                 <Chip key={a.id} tone={a.confirmed ? 'muted' : 'warn'}>
                   {a.value}
@@ -217,47 +266,46 @@ function EntityCard({ entity }: { entity: Entity }) {
               <button
                 type="button"
                 onClick={() => alias.open()}
-                className="rounded-full bg-tint px-2 py-0.5 text-[10px] font-bold text-accent"
+                className="flex min-h-11 min-w-11 items-center justify-center"
               >
-                ＋ Add alias
+                <span className="rounded-full bg-tint px-2 py-0.5 text-[10px] font-bold text-accent">
+                  ＋ Add alias
+                </span>
               </button>
             </div>
-          </div>
-        </>
-      )}
+          </Section>
+        )}
 
-      {memory !== null && (
-        <>
-          <GroupLabel>Classification memory</GroupLabel>
-          <ListGroup>
+        {memory !== null && (
+          <Section title="Classification memory">
             <KeyValue
               k="Usually categorised"
               v={`${memory.category} (${memory.count} of ${memory.of})`}
             />
             <KeyValue k="Used as" v="AI hint, not a rule" />
-          </ListGroup>
-          <p className="mx-6 -mt-2 mb-3.5 text-[12px] text-ink-2">
-            Derived from this supplier's posted expenses — the same evidence the
-            AI reads when suggesting a category.
-          </p>
-        </>
-      )}
+            <p className="border-t border-line px-3.5 py-2.5 text-[12px] text-ink-2">
+              Derived from this supplier's posted expenses — the same evidence
+              the AI reads when suggesting a category.
+            </p>
+          </Section>
+        )}
 
-      <div className="mx-3.5 space-y-2.5">
-        <Button
-          variant="secondary"
-          className="w-full"
-          onClick={() => edit.open()}
-        >
-          Edit
-        </Button>
-        <Button
-          variant="ghost"
-          className="w-full text-err"
-          onClick={() => setDeleteOpen(true)}
-        >
-          Delete entity…
-        </Button>
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <Button
+            variant="secondary"
+            className="flex-1"
+            onClick={() => edit.open()}
+          >
+            Edit
+          </Button>
+          <button
+            type="button"
+            onClick={() => setDeleteOpen(true)}
+            className="min-h-11 px-2 text-[13px] font-semibold text-err underline-offset-2 hover:underline"
+          >
+            Delete entity…
+          </button>
+        </div>
       </div>
 
       {edit.epoch > 0 && (

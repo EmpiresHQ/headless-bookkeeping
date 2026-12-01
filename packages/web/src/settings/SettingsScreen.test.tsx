@@ -66,7 +66,7 @@ describe('SettingsScreen (hub)', () => {
     ).toBeInTheDocument();
     for (const row of [
       'Organization',
-      'Entities',
+      'Counterparties',
       'Categories',
       'Mail intake',
       'Posting policy',

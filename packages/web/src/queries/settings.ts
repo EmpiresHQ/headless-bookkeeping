@@ -1,4 +1,5 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query';
+import { totalsByCurrency, type CurrencyTotal } from '../books/listOrder';
 import {
   getEntity,
   getMailboxConnectors,
@@ -184,15 +185,23 @@ export function entityStats(
   expenses: Expense[],
   invoices: SalesInvoice[],
   e: Entity,
-): { label: string; count: number; totalCents: number } | null {
+): { label: string; count: number; totals: CurrencyTotal[] } | null {
   if (e.role === 'supplier') {
+    // Posted + pending, never drafts; cancelled expenses are not bookings.
+    // A credited expense shows its effective amount, and each currency keeps
+    // its own figure — nothing is converted, netted or labelled a turnover.
     const rows = expenses.filter(
-      (x) => x.supplier_id === e.id && x.status !== 'draft',
+      (x) =>
+        x.supplier_id === e.id && x.status !== 'draft' && x.cancelled !== true,
     );
     return {
       label: 'Expenses',
       count: rows.length,
-      totalCents: rows.reduce((s, x) => s + x.gross_amount, 0),
+      totals: totalsByCurrency(
+        rows,
+        (x) => -(x.effective_gross_amount ?? x.gross_amount),
+        (x) => x.currency,
+      ),
     };
   }
   if (e.role === 'customer') {
@@ -202,7 +211,11 @@ export function entityStats(
     return {
       label: 'Invoices',
       count: rows.length,
-      totalCents: rows.reduce((s, x) => s + x.gross_amount, 0),
+      totals: totalsByCurrency(
+        rows,
+        (x) => x.gross_amount,
+        (x) => x.currency,
+      ),
     };
   }
   return null;

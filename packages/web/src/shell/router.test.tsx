@@ -277,10 +277,10 @@ describe('router', () => {
     expect(await screen.findByText('Organization')).toBeInTheDocument();
   });
 
-  it('mounts EntitiesScreen at /settings/entities', async () => {
+  it('mounts the Counterparties directory at /settings/entities', async () => {
     renderAt('/settings/entities');
     expect(
-      await screen.findByRole('heading', { name: 'Entities' }),
+      await screen.findByRole('heading', { name: 'Counterparties' }),
     ).toBeInTheDocument();
   });
 

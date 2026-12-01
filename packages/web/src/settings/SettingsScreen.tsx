@@ -54,11 +54,11 @@ export function SettingsScreen() {
         />
         <ListRow
           to="/settings/entities"
-          title="Entities"
+          title="Counterparties"
           subtitle={
             entityCount === undefined
-              ? 'Suppliers, customers, team'
-              : `${entityCount} — suppliers, customers, team`
+              ? 'Suppliers, customers, claimants'
+              : `${entityCount} — suppliers, customers, claimants`
           }
         />
         <ListRow

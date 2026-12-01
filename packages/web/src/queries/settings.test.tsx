@@ -130,20 +130,72 @@ describe('pure model', () => {
         id: 7,
         customer_id: 5,
         gross_amount: 12000,
+        currency: 'EUR',
         status: 'posted',
       } as SalesInvoice,
     ];
     expect(entityStats(expenses, invoices, entity())).toEqual({
       label: 'Expenses',
       count: 1,
-      totalCents: 4820,
+      totals: [{ currency: 'EUR', cents: -4820 }],
     });
     expect(
       entityStats(expenses, invoices, entity({ id: 5, role: 'customer' })),
-    ).toEqual({ label: 'Invoices', count: 1, totalCents: 12000 });
+    ).toEqual({
+      label: 'Invoices',
+      count: 1,
+      totals: [{ currency: 'EUR', cents: 12000 }],
+    });
     expect(
       entityStats(expenses, invoices, entity({ id: 9, role: 'employee' })),
     ).toBeNull();
+  });
+
+  it('entityStats: one figure per currency, effective amounts, no cancelled/drafts', () => {
+    const rows = [
+      expense({ id: 1, gross_amount: 4820 }),
+      // A credited expense: the live figure is the effective amount.
+      expense({ id: 2, gross_amount: 9999, effective_gross_amount: 5000 }),
+      expense({ id: 3, gross_amount: 3000, currency: 'USD' }),
+      // Cancelled is not a booking; drafts are not bookings either.
+      expense({ id: 4, gross_amount: 70000, cancelled: true }),
+      expense({ id: 5, gross_amount: 1000, status: 'draft' }),
+    ];
+    expect(entityStats(rows, [], entity())).toEqual({
+      label: 'Expenses',
+      count: 3,
+      totals: [
+        { currency: 'EUR', cents: -(4820 + 5000) },
+        { currency: 'USD', cents: -3000 },
+      ],
+    });
+
+    const invoices = [
+      {
+        id: 7,
+        customer_id: 5,
+        gross_amount: 12000,
+        currency: 'EUR',
+        status: 'posted',
+      } as SalesInvoice,
+      {
+        id: 8,
+        customer_id: 5,
+        gross_amount: 5000,
+        currency: 'USD',
+        status: 'pending',
+      } as SalesInvoice,
+    ];
+    expect(
+      entityStats(rows, invoices, entity({ id: 5, role: 'customer' })),
+    ).toEqual({
+      label: 'Invoices',
+      count: 2,
+      totals: [
+        { currency: 'EUR', cents: 12000 },
+        { currency: 'USD', cents: 5000 },
+      ],
+    });
   });
 
   it('classificationMemory: top posted category with honest counts; null when no posted rows', () => {
