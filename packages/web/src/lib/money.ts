@@ -69,6 +69,30 @@ export function signedEuros(cents: number): string {
   return signedMoney(cents, 'EUR');
 }
 
+/** Exact decimal digits with the typographic minus (no currency mark). */
+const amountDigits = (cents: number): string =>
+  `${cents < 0 ? '−' : ''}${(Math.abs(cents) / 100).toFixed(2)}`;
+
+/** A currency's display mark, or an EXPLICIT "not recorded" for an unknown
+ *  one (null OR an empty string) — never rendered as EUR, and never blank. */
+export const currencyLabel = (currency: string | null | undefined): string =>
+  currency === null || currency === undefined || currency === ''
+    ? '(currency not recorded)'
+    : currencyMark(currency);
+
+/**
+ * An amount in its own currency ('18.60 USD', '18.60 €'), or
+ * '18.60 (currency not recorded)' when the currency is unknown. The value is
+ * the API's cents — nothing is converted — and an unknown unit is stated, never
+ * guessed as EUR.
+ */
+export function amountWithCurrency(
+  cents: number,
+  currency: string | null | undefined,
+): string {
+  return `${amountDigits(cents)} ${currencyLabel(currency)}`;
+}
+
 /** `signedEuros` for an amount in an explicit currency ('−1200.00 USD').
  *  EUR output is identical to `signedEuros`. The amount is never converted. */
 export function signedMoney(cents: number, currency: string): string {

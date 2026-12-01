@@ -47,6 +47,47 @@ const ENTRIES_NOTICE =
   'reservation: posting runs its own rules, policy, approvals and period ' +
   'checks again.';
 
+/**
+ * The fact names the TAX-FACTS form actually EDITS, per document type. A
+ * backend refusal may name a rule or an unsupported national treatment under
+ * the same prefix — those are not fields, and no button pretends otherwise.
+ * `evidence` is deliberately absent: the sheet only PRESERVES recorded
+ * evidence, it has no evidence editor, so it would be a dead end.
+ */
+const TAX_FACT_TARGETS: Record<
+  TaxPreviewObjectType,
+  { taxFacts: ReadonlySet<string> }
+> = {
+  expense: {
+    taxFacts: new Set([
+      'supplyType',
+      'recipientStatus',
+      'receivingEstablishmentCountry',
+      'supplierEstablishmentCountry',
+      'goodsDestinationCountry',
+      'departureCountry',
+      'supplierNonEstablishedInPlace',
+      'route',
+      'transportDistanceByCountry',
+      'hireDays',
+      'vehicleKind',
+      'attendance',
+      'onboard',
+      'onboardIntraCommunity',
+      'transportMode',
+      'internationalJourney',
+      'specialCase',
+      'goodsMovement',
+      'importVatEvidence',
+      'documentTaxTreatment',
+      'businessPurpose',
+      'buyerEvidence',
+    ]),
+  },
+  // A sale has no tax-facts form: its document facts live in Edit draft.
+  sales_invoice: { taxFacts: new Set() },
+};
+
 /** The two typed 409s: the screen must reload the document (packet 09b M2). */
 const STALE_CODES = new Set([
   'tax_preview_facts_moved',
@@ -207,7 +248,17 @@ function PreviewPanel({
   } | null>(null);
   // The projection was dropped because the saved facts were re-read (not by a
   // fresh action): say so instead of leaving an unexplained empty panel.
-  const [reloaded, setReloaded] = useState(false);
+  const [reloaded, setReloaded] = useState<ReturnType<
+    typeof sessionStamp
+  > | null>(null);
+  // The fence of the last request (in flight or answered). When it no longer
+  // matches the current saved facts, nothing of it is retained — result OR
+  // guidance — and a same-document move is explained.
+  const [activity, setActivity] = useState<{
+    identity: string;
+    version: string;
+    stamp: ReturnType<typeof sessionStamp>;
+  } | null>(null);
   const fenceRef = useRef(fence);
   fenceRef.current = fence;
   const fenceKey = `${fence.identity}|${fence.version}`;
@@ -219,29 +270,47 @@ function PreviewPanel({
     isSameSession(shown.stamp)
       ? shown
       : null;
-  const pending = pendingFence === fenceKey;
-  const currentFailure = failure?.fence === fenceKey ? failure.error : null;
+  const activityLive = activity !== null && isSameSession(activity.stamp);
+  const pending = activityLive && pendingFence === fenceKey;
+  const currentFailure =
+    activityLive && failure?.fence === fenceKey ? failure.error : null;
 
-  // A shown projection whose version moved on its own: the document was
-  // re-read (focus/stalemost/invalidation). Keep the guard and explain it.
+  // ANY output of an earlier facts version is dropped the moment the saved
+  // facts move (a re-read, a focus refetch, an invalidation). A same-document
+  // move says why; a different document or session resets the explanation.
   useEffect(() => {
-    if (shown === null) return;
-    if (shown.identity !== fence.identity) return;
-    if (shown.version === fence.version) return;
-    setReloaded(true);
+    if (activity === null) return;
+    if (
+      activity.identity === fence.identity &&
+      activity.version === fence.version
+    ) {
+      return;
+    }
+    const sameDocument = activity.identity === fence.identity;
+    setActivity(null);
     setShown(null);
-  }, [fence.identity, fence.version, shown]);
+    setFailure(null);
+    setReloaded(
+      sameDocument && isSameSession(activity.stamp) ? activity.stamp : null,
+    );
+  }, [activity, fence.identity, fence.version]);
+
+  // A different document is a different subject: no carried-over notice.
+  useEffect(() => {
+    setReloaded(null);
+  }, [fence.identity]);
 
   const run = () => {
     const stamped = sessionStamp();
     const started = { ...fenceRef.current };
     const startedKey = `${started.identity}|${started.version}`;
     setPendingFence(startedKey);
-    // A re-preview never leaves the previous SUCCESS on screen: if this
-    // attempt fails, the old projection must not look current.
+    // A re-preview never leaves the previous SUCCESS (or guidance) on screen:
+    // if this attempt fails, nothing earlier may look current.
     setShown(null);
     setFailure(null);
-    setReloaded(false);
+    setReloaded(null);
+    setActivity({ ...started, stamp: stamped });
     const stillOwned = () =>
       fenceRef.current.identity === started.identity &&
       fenceRef.current.version === started.version &&
@@ -268,6 +337,8 @@ function PreviewPanel({
         });
       })
       .catch((e: unknown) => {
+        // A discarded answer is already explained by the activity effect (a
+        // same-document re-read shows the notice; a new document resets it).
         if (!stillOwned()) return;
         setFailure({
           fence: startedKey,
@@ -282,7 +353,7 @@ function PreviewPanel({
           problem.code !== null &&
           STALE_CODES.has(problem.code)
         ) {
-          setReloaded(true);
+          setReloaded(stamped);
           onStale?.();
         }
       })
@@ -314,7 +385,7 @@ function PreviewPanel({
         </p>
       )}
 
-      {reloaded && current === null && (
+      {reloaded !== null && isSameSession(reloaded) && current === null && (
         <p role="status" className="text-[11.5px] text-ink-2">
           Saved facts changed or were reloaded — preview the entries again.
         </p>
@@ -322,6 +393,7 @@ function PreviewPanel({
 
       {currentFailure !== null && (
         <ProjectionFailure
+          type={type}
           failure={currentFailure}
           counterpartyId={counterpartyId}
           onEditFacts={onEditFacts}
@@ -435,12 +507,15 @@ function ProjectionView({ projection }: { projection: TaxPreviewProjection }) {
  * guidance sits under a disclosure.
  */
 function ProjectionFailure({
+  type,
   failure,
   counterpartyId,
   onEditFacts,
   factsActionLabel,
   onOpenTaxFacts,
 }: {
+  /** Which document's facts the refusal is about (routes the remedy). */
+  type: TaxPreviewObjectType;
   failure: Error;
   counterpartyId: number | null;
   onEditFacts?: () => void;
@@ -471,10 +546,23 @@ function ProjectionFailure({
   // expense document fact (place of supply/country, amounts, …) is edited in
   // Edit draft — including `expense.eu_vat_facts.supplierEstablishmentCountry`,
   // whose prefix is `expense.eu_vat_facts`, not a counterparty fact.
-  const needsTaxFacts = facts.some((f) => f.startsWith('expense.eu_vat_facts'));
+  const target = TAX_FACT_TARGETS[type];
+  const taxFactName = (fact: string): string | null =>
+    /^expense\.eu_vat_facts\.([A-Za-z][A-Za-z0-9]*)(?:$| \()/.exec(fact)?.[1] ??
+    null;
+  const needsTaxFacts = facts.some((f) => {
+    const name = taxFactName(f);
+    return name !== null && target.taxFacts.has(name);
+  });
+  // `expense.eu_vat_facts.servicePlaceRule` is NOT a eu_vat_facts member: the
+  // rule is edited in the draft-editing form. So is every other document fact
+  // (place of supply/country, amounts, …).
   const needsDraftFacts = facts.some(
     (f) =>
       (f.startsWith('expense.') && !f.startsWith('expense.eu_vat_facts')) ||
+      taxFactName(f) === 'servicePlaceRule' ||
+      taxFactName(f) === 'supplyDate' ||
+      f === 'expense.eu_vat_facts.document tax marking' ||
       f.startsWith('sales_invoice.') ||
       f.startsWith('service_place_rule=') ||
       f.startsWith('place_of_supply_country') ||

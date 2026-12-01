@@ -369,6 +369,7 @@ export interface DebugTriageResult {
   document_type: string;
   gross_amount: number;
   vat_amount: number;
+  /** A 3-letter code (server default EUR). */
   currency: string;
   tax_point_date: string;
   category: string;

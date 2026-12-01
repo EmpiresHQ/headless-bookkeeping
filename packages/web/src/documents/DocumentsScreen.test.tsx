@@ -114,6 +114,59 @@ beforeEach(() => {
 });
 
 describe('DocumentsScreen', () => {
+  it.each(['loading', 'failed'] as const)(
+    'does not present %s sales as a complete empty total',
+    async (state) => {
+      vi.mocked(api.getExpenses).mockResolvedValue([expense(1)]);
+      if (state === 'loading')
+        vi.mocked(api.getInvoices).mockReturnValue(new Promise(() => {}));
+      else
+        vi.mocked(api.getInvoices).mockRejectedValue(
+          new Error('Sales unavailable'),
+        );
+      mount();
+      await screen.findByRole('link', { name: /E-1/ });
+      await waitFor(() =>
+        expect(
+          within(
+            screen.getByRole('group', { name: 'Document totals' }),
+          ).getByText('Sales', { selector: 'span' }),
+        ).toHaveTextContent(
+          state === 'loading' ? /Sales.*loading/i : /Sales.*unavailable/i,
+        ),
+      );
+      expect(
+        screen.queryByText(/Totals for all matching documents across pages/),
+      ).toBeNull();
+      expect(recordLinks()).toHaveLength(1);
+    },
+  );
+
+  it('keeps acquisition-only totals complete when the excluded sales source fails', async () => {
+    vi.mocked(api.getExpenses).mockResolvedValue([expense(1)]);
+    vi.mocked(api.getInvoices).mockRejectedValue(
+      new Error('Sales unavailable'),
+    );
+    mount('/documents?type=acquisitions');
+    await screen.findByRole('link', { name: /E-1/ });
+    expect(await screen.findByText('Showing 1–1 of 1 documents')).toBeVisible();
+    expect(
+      await screen.findByText(/Totals for all matching documents across pages/),
+    ).toBeVisible();
+    expect(
+      within(screen.getByRole('group', { name: 'Document totals' })).getByText(
+        'Sales',
+        { selector: 'span' },
+      ),
+    ).toHaveTextContent(/not included/i);
+    expect(
+      within(screen.getByRole('group', { name: 'Document totals' })).getByText(
+        'Acquisitions',
+        { selector: 'span' },
+      ),
+    ).toHaveTextContent('248.00 €');
+  });
+
   it('lists both kinds with their own detail routes and an explicit count', async () => {
     vi.mocked(api.getExpenses).mockResolvedValue([expense(1)]);
     vi.mocked(api.getInvoices).mockResolvedValue([invoice(1)]);

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -400,6 +400,87 @@ describe('DocumentEntries — draft/pending projection', () => {
     expect(screen.queryByRole('button', { name: 'Open tax facts' })).toBeNull();
   });
 
+  it('routes a nested service-place rule refusal to the draft editor that edits that rule', async () => {
+    vi.mocked(previewTaxEntries).mockRejectedValue(
+      new HttpError(422, 'Inconsistent goods/service rule', null, {
+        code: 'goods_service_conflict',
+        missingFacts: ['expense.eu_vat_facts.servicePlaceRule'],
+        howToResolve: 'Correct the recorded rule.',
+        reason: null,
+        retryable: null,
+      }),
+    );
+    const onEditFacts = vi.fn();
+    const onOpenTaxFacts = vi.fn();
+    renderEntries({ onEditFacts, onOpenTaxFacts });
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Preview entries' }),
+    );
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Edit draft facts' }),
+    );
+    expect(onEditFacts).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('button', { name: 'Open tax facts' })).toBeNull();
+  });
+
+  it.each([
+    ['long_term_hire_unsupported', 'national treatment for long-term hire'],
+    [
+      'passenger_apportionment_review',
+      'route distances and national passenger treatment',
+    ],
+  ])(
+    'does not offer an empty tax-facts remedy for unsupported %s',
+    async (code, fact) => {
+      vi.mocked(previewTaxEntries).mockRejectedValue(
+        new HttpError(422, 'Long-term hire requires national review', null, {
+          code,
+          missingFacts: [`expense.eu_vat_facts.${fact}`],
+          howToResolve: 'Have an accountant determine the national treatment.',
+          reason: null,
+          retryable: null,
+        }),
+      );
+      renderEntries({ onOpenTaxFacts: vi.fn() });
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Preview entries' }),
+      );
+      await screen.findByText(
+        'Have an accountant determine the national treatment.',
+      );
+      expect(
+        screen.queryByRole('button', { name: 'Open tax facts' }),
+      ).toBeNull();
+    },
+  );
+
+  it.each(['supplyDate (2011 or later)', 'document tax marking'])(
+    'routes %s to the draft editor',
+    async (fact) => {
+      vi.mocked(previewTaxEntries).mockRejectedValue(
+        new HttpError(422, 'Correct recorded document facts', null, {
+          code: 'document_facts_conflict',
+          missingFacts: [`expense.eu_vat_facts.${fact}`],
+          howToResolve: 'Check the source document.',
+          reason: null,
+          retryable: null,
+        }),
+      );
+      const onEditFacts = vi.fn();
+      renderEntries({ onEditFacts, onOpenTaxFacts: vi.fn() });
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Preview entries' }),
+      );
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Edit draft facts' }),
+      );
+      expect(onEditFacts).toHaveBeenCalledOnce();
+      expect(
+        screen.queryByRole('button', { name: 'Open tax facts' }),
+      ).toBeNull();
+    },
+  );
+
   it('routes a NESTED eu_vat_facts supplier-country fact to the tax-facts form only', async () => {
     const onEditFacts = vi.fn();
     const onOpenTaxFacts = vi.fn();
@@ -592,6 +673,95 @@ describe('DocumentEntries — draft/pending projection', () => {
       screen.getByRole('button', { name: 'Preview entries' }),
     );
     expect(previewTaxEntries).toHaveBeenCalledTimes(2);
+  });
+
+  it('explains why missing-fact guidance disappeared after a same-document reload', async () => {
+    vi.mocked(previewTaxEntries).mockRejectedValue(
+      new HttpError(422, '422 : Missing recipient status', null, {
+        code: 'eu_vat_facts_missing',
+        missingFacts: ['expense.eu_vat_facts.recipientStatus'],
+        howToResolve: 'Record recipient status.',
+        reason: null,
+        retryable: null,
+      }),
+    );
+    const view = renderEntries({ onOpenTaxFacts: vi.fn() });
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Preview entries' }),
+    );
+    await screen.findByRole('button', { name: 'Open tax facts' });
+    view.rerender({ version: ['v1', 12345] });
+    expect(
+      await screen.findByText(/Saved facts changed or were reloaded/),
+    ).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Open tax facts' })).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Preview entries' }),
+    ).toBeEnabled();
+    view.rerender({ objectId: 13 });
+    expect(
+      screen.queryByText(/Saved facts changed or were reloaded/),
+    ).toBeNull();
+  });
+
+  it('does not carry missing-fact guidance into another session', async () => {
+    vi.mocked(previewTaxEntries).mockRejectedValue(
+      new HttpError(422, 'Missing recipient status', null, {
+        code: 'eu_vat_facts_missing',
+        missingFacts: ['expense.eu_vat_facts.recipientStatus'],
+        howToResolve: 'Record recipient status.',
+        reason: null,
+        retryable: null,
+      }),
+    );
+    const view = renderEntries({ onOpenTaxFacts: vi.fn() });
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Preview entries' }),
+    );
+    await screen.findByRole('button', { name: 'Open tax facts' });
+    setToken('session-b');
+    view.rerender({});
+    expect(screen.queryByRole('button', { name: 'Open tax facts' })).toBeNull();
+  });
+
+  it('does not carry a reload notice into another session', async () => {
+    vi.mocked(previewTaxEntries).mockResolvedValue(projection());
+    const view = renderEntries();
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Preview entries' }),
+    );
+    await screen.findByText('projected');
+    view.rerender({ version: ['v2'] });
+    await screen.findByText(/Saved facts changed or were reloaded/);
+    setToken('session-b');
+    view.rerender({ version: ['v2'] });
+    expect(
+      screen.queryByText(/Saved facts changed or were reloaded/),
+    ).toBeNull();
+  });
+
+  it('explains a discarded in-flight preview after reloading the same document', async () => {
+    let resolve!: (p: TaxPreviewProjection) => void;
+    vi.mocked(previewTaxEntries).mockReturnValue(
+      new Promise<TaxPreviewProjection>((r) => {
+        resolve = r;
+      }),
+    );
+    const view = renderEntries();
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Preview entries' }),
+    );
+    view.rerender({ version: ['v1', 12345] });
+    await act(async () => {
+      resolve(projection());
+    });
+    expect(screen.queryByText('projected')).toBeNull();
+    expect(
+      await screen.findByText(/Saved facts changed or were reloaded/),
+    ).toBeVisible();
+    expect(
+      screen.getByRole('button', { name: 'Preview entries' }),
+    ).toBeEnabled();
   });
 
   it('ignores an in-flight answer after switching document identity', async () => {

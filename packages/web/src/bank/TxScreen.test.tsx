@@ -147,6 +147,116 @@ describe('TxScreen state composition', () => {
     ).toBeInTheDocument();
   });
 
+  it.each([
+    ['GBP', 'GBP'],
+    [null, '(currency not recorded)'],
+  ])(
+    'labels matched coverage in effective base currency %s, not the bank transaction currency',
+    async (effective, mark) => {
+      mockLine(
+        { currency: 'USD' },
+        {
+          matches: [
+            {
+              id: 41,
+              bankTransactionId: 9,
+              voucherId: 70,
+              objectType: 'expense',
+              objectId: 55,
+              objectLabel: 'Expense #55',
+              counterpartyName: null,
+              amountMatched: 1860,
+              status: 'active',
+            },
+          ],
+        },
+      );
+      const org = await api.getOrganization();
+      vi.mocked(api.getOrganization).mockResolvedValue({
+        ...org,
+        base_currency: null,
+        effective_base_currency: effective,
+      });
+      vi.mocked(api.getReconciliationStatus).mockResolvedValue([
+        {
+          bankTransactionId: 9,
+          amountBase: 1860,
+          matchedSum: 1860,
+          remaining: 0,
+          reconStatus: 'matched',
+        },
+      ]);
+      renderTx();
+      expect(
+        await screen.findByText(`full · 18.60 of 18.60 ${mark}`),
+      ).toBeVisible();
+      expect(screen.getByText('−18.60 USD')).toBeVisible();
+      expect(screen.queryByText('full · 18.60 of 18.60 €')).toBeNull();
+    },
+  );
+
+  it('waits for the base-currency read before offering a match', async () => {
+    mockLine(
+      {},
+      {
+        candidates: [
+          {
+            voucherId: 70,
+            objectType: 'expense',
+            objectId: 55,
+            objectLabel: 'Expense #55',
+            counterpartyName: null,
+            voucherRemaining: 1860,
+          },
+        ],
+      },
+    );
+    const org = await api.getOrganization();
+    let answer!: (
+      value: Awaited<ReturnType<typeof api.getOrganization>>,
+    ) => void;
+    vi.mocked(api.getOrganization).mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    renderTx();
+    await screen.findByText('−18.60 €');
+    expect(await screen.findByText('Loading base currency…')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /^Match / })).toBeNull();
+    await act(async () => answer(org));
+    fireEvent.click(
+      await screen.findByRole('checkbox', { name: /Expense #55/ }),
+    );
+    expect(screen.getByRole('button', { name: 'Match 18.60 €' })).toBeEnabled();
+  });
+
+  it('offers retry instead of matching with an unavailable base-currency label', async () => {
+    mockLine(
+      {},
+      {
+        candidates: [
+          {
+            voucherId: 70,
+            objectType: 'expense',
+            objectId: 55,
+            objectLabel: 'Expense #55',
+            counterpartyName: null,
+            voucherRemaining: 1860,
+          },
+        ],
+      },
+    );
+    vi.mocked(api.getOrganization).mockRejectedValue(
+      new Error('Organization read failed'),
+    );
+    renderTx();
+    expect(await screen.findByText('Base currency unavailable')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: /^Match / })).toBeNull();
+    expect(api.manualMatch).not.toHaveBeenCalled();
+  });
+
   it('renders the matched state (G) when the line has matches', async () => {
     mockLine(
       {},
@@ -329,102 +439,109 @@ describe('TxScreen state composition', () => {
     );
   });
 
-  it('keeps the line protected until the awaited refresh settles — no duplicate, then one success (#251)', async () => {
-    mockLine();
-    // The statement refresh is part of the operation (issue #251): while
-    // the tx-list refetch it triggers is held, the operation is still in
-    // flight — the form stays locked and a second submit cannot start. Its
-    // release then runs the success continuation exactly once, from
-    // TxScreen (which owns the operation and stays mounted even though the
-    // refresh re-routes the line).
-    // Phase-encoded mocks: the tx list resolves once (mount) and then hangs
-    // (the invalidation refetch that must NOT be the thing that removes the
-    // button); candidates flip on the mutations that cause them — fresh
-    // expense appears on createExpense, disappears again when manualMatch
-    // consumes it — so an extra refetch can never shift the script.
-    const noCandidates = {
-      bankTransactionId: 9,
-      lineRemaining: 1860,
-      candidates: [],
-    };
-    const freshExpense = {
-      bankTransactionId: 9,
-      lineRemaining: 1860,
-      candidates: [
-        {
-          voucherId: 70,
-          objectType: 'expense',
-          objectId: 55,
-          objectLabel: 'Expense #55',
-          counterpartyName: null,
-          voucherRemaining: 1860,
-        },
-      ],
-    };
-    let txListServed = false;
-    let releaseRefetch: () => void = () => undefined;
-    vi.mocked(api.listBankTransactions)
-      .mockReset()
-      .mockImplementation(() => {
-        if (!txListServed) {
-          txListServed = true;
-          return Promise.resolve([BASE_TX] as never);
-        }
-        return new Promise((resolve) => {
-          releaseRefetch = () => resolve([BASE_TX] as never);
+  it.each(['EUR', 'USD'])(
+    'keeps the %s line protected until the awaited refresh settles — no duplicate, then one success (#251)',
+    async (currency) => {
+      mockLine({ currency });
+      const mark = currency === 'EUR' ? '€' : currency;
+      const tx = { ...BASE_TX, currency };
+      // The statement refresh is part of the operation (issue #251): while
+      // the tx-list refetch it triggers is held, the operation is still in
+      // flight — the form stays locked and a second submit cannot start. Its
+      // release then runs the success continuation exactly once, from
+      // TxScreen (which owns the operation and stays mounted even though the
+      // refresh re-routes the line).
+      // Phase-encoded mocks: the tx list resolves once (mount) and then hangs
+      // (the invalidation refetch that must NOT be the thing that removes the
+      // button); candidates flip on the mutations that cause them — fresh
+      // expense appears on createExpense, disappears again when manualMatch
+      // consumes it — so an extra refetch can never shift the script.
+      const noCandidates = {
+        bankTransactionId: 9,
+        lineRemaining: 1860,
+        candidates: [],
+      };
+      const freshExpense = {
+        bankTransactionId: 9,
+        lineRemaining: 1860,
+        candidates: [
+          {
+            voucherId: 70,
+            objectType: 'expense',
+            objectId: 55,
+            objectLabel: 'Expense #55',
+            counterpartyName: null,
+            voucherRemaining: 1860,
+          },
+        ],
+      };
+      let txListServed = false;
+      let releaseRefetch: () => void = () => undefined;
+      vi.mocked(api.listBankTransactions)
+        .mockReset()
+        .mockImplementation(() => {
+          if (!txListServed) {
+            txListServed = true;
+            return Promise.resolve([tx] as never);
+          }
+          return new Promise((resolve) => {
+            releaseRefetch = () => resolve([tx] as never);
+          });
         });
+      let candidates: typeof freshExpense = noCandidates;
+      vi.mocked(api.getMatchCandidates).mockImplementation(() =>
+        Promise.resolve(candidates as never),
+      );
+      vi.mocked(api.createExpense).mockImplementation(async () => {
+        candidates = freshExpense;
+        return { id: 55 } as never;
       });
-    let candidates: typeof freshExpense = noCandidates;
-    vi.mocked(api.getMatchCandidates).mockImplementation(() =>
-      Promise.resolve(candidates as never),
-    );
-    vi.mocked(api.createExpense).mockImplementation(async () => {
-      candidates = freshExpense;
-      return { id: 55 } as never;
-    });
-    vi.mocked(api.postExpense).mockResolvedValue({
-      expense: { id: 55, status: 'posted' },
-      policy: { action: 'auto-post', reason: 'ok' },
-    } as never);
-    vi.mocked(api.manualMatch).mockImplementation(async () => {
-      candidates = noCandidates; // consumed — refetches route back to 'create'
-      return { records: [{ id: 88 }], approvals: [{ id: 12, matchId: 88 }] };
-    });
-    vi.mocked(api.approveApproval).mockResolvedValue({ approval: {} } as never);
-    const { router } = renderTx();
-    await screen.findByText('Meals');
-    fireEvent.change(screen.getByLabelText('Category'), {
-      target: { value: 'meals' },
-    });
-    fireEvent.change(screen.getByLabelText('VAT (EUR)'), {
-      target: { value: '3.35' },
-    });
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Create & match · −18.60 €' }),
-    );
-    // Every API stage landed; only the refresh is outstanding.
-    await waitFor(() => expect(api.approveApproval).toHaveBeenCalledTimes(1));
-    // Busy (#281): the primary keeps its operation name but is locked.
-    const primary = screen.getByRole('button', {
-      name: 'Create & match · −18.60 €',
-    });
-    expect(primary).toBeDisabled();
-    expect(primary).toHaveAttribute('aria-busy', 'true');
-    expect(screen.getByRole('status')).toHaveTextContent(/locked/);
-    expect(
-      screen.queryByText('Expense created & matched · −18.60 €'),
-    ).toBeNull();
-    expect(router.state.location.pathname).toBe('/bank/statements/3/tx/9');
+      vi.mocked(api.postExpense).mockResolvedValue({
+        expense: { id: 55, status: 'posted' },
+        policy: { action: 'auto-post', reason: 'ok' },
+      } as never);
+      vi.mocked(api.manualMatch).mockImplementation(async () => {
+        candidates = noCandidates; // consumed — refetches route back to 'create'
+        return { records: [{ id: 88 }], approvals: [{ id: 12, matchId: 88 }] };
+      });
+      vi.mocked(api.approveApproval).mockResolvedValue({
+        approval: {},
+      } as never);
+      const { router } = renderTx();
+      await screen.findByText('Meals');
+      fireEvent.change(screen.getByLabelText('Category'), {
+        target: { value: 'meals' },
+      });
+      fireEvent.change(screen.getByLabelText(`VAT (${currency})`), {
+        target: { value: '3.35' },
+      });
+      fireEvent.click(
+        screen.getByRole('button', { name: `Create & match · −18.60 ${mark}` }),
+      );
+      // Every API stage landed; only the refresh is outstanding.
+      await waitFor(() => expect(api.approveApproval).toHaveBeenCalledTimes(1));
+      // Busy (#281): the primary keeps its operation name but is locked.
+      const primary = screen.getByRole('button', {
+        name: `Create & match · −18.60 ${mark}`,
+      });
+      expect(primary).toBeDisabled();
+      expect(primary).toHaveAttribute('aria-busy', 'true');
+      expect(screen.getByRole('status')).toHaveTextContent(/locked/);
+      expect(
+        screen.queryByText(`Expense created & matched · −18.60 ${mark}`),
+      ).toBeNull();
+      expect(router.state.location.pathname).toBe('/bank/statements/3/tx/9');
 
-    await act(async () => releaseRefetch());
-    await screen.findByText('Expense created & matched · −18.60 €');
-    await waitFor(() =>
-      expect(router.state.location.pathname).toBe('/bank/statements/3'),
-    );
-    expect(api.createExpense).toHaveBeenCalledTimes(1);
-    expect(api.postExpense).toHaveBeenCalledTimes(1);
-    expect(api.manualMatch).toHaveBeenCalledTimes(1);
-  });
+      await act(async () => releaseRefetch());
+      await screen.findByText(`Expense created & matched · −18.60 ${mark}`);
+      await waitFor(() =>
+        expect(router.state.location.pathname).toBe('/bank/statements/3'),
+      );
+      expect(api.createExpense).toHaveBeenCalledTimes(1);
+      expect(api.postExpense).toHaveBeenCalledTimes(1);
+      expect(api.manualMatch).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('holds an incoming prepayment nobody classified, and says so (#213)', async () => {
     mockLine({ amount: 50000, description: 'ETTEMAKS Baltic Trade' });

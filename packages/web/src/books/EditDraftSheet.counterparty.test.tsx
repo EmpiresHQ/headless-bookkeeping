@@ -206,6 +206,46 @@ beforeEach(() => {
 });
 
 describe('Edit draft — counterparty picker with inline add', () => {
+  it.each(['expense', 'invoice'] as const)(
+    'preserves a recorded counterparty of another role while editing %s amounts',
+    async (kind) => {
+      vi.mocked(getEntities).mockResolvedValue(
+        ENTITIES.map((entity) => ({
+          ...entity,
+          role: entity.role === 'supplier' ? 'customer' : 'supplier',
+        })),
+      );
+      vi.mocked(updateExpenseDraft).mockResolvedValue(EXPENSE as never);
+      vi.mocked(updateInvoiceDraft).mockResolvedValue(INVOICE);
+      if (kind === 'expense') mountExpense();
+      else mountInvoice();
+      const sheet = await openEditor();
+      expect(
+        await within(sheet).findByText(
+          kind === 'expense' ? 'AS Merko Ehitus' : 'Nordic Consulting OÜ',
+        ),
+      ).toBeVisible();
+      fireEvent.change(within(sheet).getByLabelText(/^Gross/), {
+        target: { value: '777.00' },
+      });
+      fireEvent.click(
+        within(sheet).getByRole('button', { name: 'Save draft' }),
+      );
+      await waitFor(() => {
+        if (kind === 'expense')
+          expect(updateExpenseDraft).toHaveBeenCalledWith(
+            12,
+            expect.objectContaining({ supplier_id: 3, gross_amount: 77700 }),
+          );
+        else
+          expect(updateInvoiceDraft).toHaveBeenCalledWith(
+            3,
+            expect.objectContaining({ customer_id: 7, gross_amount: 77700 }),
+          );
+      });
+    },
+  );
+
   it('adds a NEW supplier without losing the typed amount and date, then saves it', async () => {
     vi.mocked(onboardEntity).mockImplementationOnce(async () => {
       extra = [NEW_SUPPLIER];

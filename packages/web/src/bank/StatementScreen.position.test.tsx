@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../api')>()),
   listBankStatements: vi.fn(),
+  getOrganization: vi.fn(),
   listBankTransactions: vi.fn(),
   getReconciliationStatus: vi.fn(),
   getStatementMatches: vi.fn(),
@@ -164,6 +165,22 @@ class SilentResizeObserver {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(api.getOrganization).mockResolvedValue({
+    id: 1,
+    country: 'EE',
+    base_currency: 'EUR',
+    effective_base_currency: 'EUR',
+    vat_registered: true,
+    vat_registration_kind: 'ordinary',
+    input_vat_entitlement: 'full',
+    input_vat_deduction_permille: null,
+    org_type: 'company',
+    created_at: 0,
+    name: null,
+    registry_code: null,
+    vat_registration_number: null,
+    iban: null,
+  });
   resetListPositions();
   setToken('token-a');
   mockData();

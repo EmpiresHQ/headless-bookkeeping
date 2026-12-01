@@ -141,6 +141,23 @@ const MEDIUM_PROPOSAL: MatchProposalView = {
 };
 
 function mockStatementData() {
+  vi.mocked(api.getOrganization).mockResolvedValue({
+    id: 1,
+    country: 'EE',
+    base_currency: 'EUR',
+    effective_base_currency: 'EUR',
+    vat_registered: true,
+    vat_registration_kind: 'ordinary',
+    input_vat_entitlement: 'full',
+    input_vat_deduction_permille: null,
+    org_type: 'company',
+    created_at: 0,
+    name: null,
+    registry_code: null,
+    vat_registration_number: null,
+    iban: null,
+  } as never);
+
   vi.mocked(api.listBankStatements).mockResolvedValue([
     { id: 3, start_date: '2026-06-01', end_date: '2026-06-30', uploaded_at: 1 },
   ]);
@@ -192,6 +209,14 @@ describe('StatementScreen', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockStatementData();
+  });
+
+  it('waits for base currency before offering statement booking', async () => {
+    vi.mocked(api.getOrganization).mockReturnValue(new Promise(() => {}));
+    renderAt();
+    expect(await screen.findByText('Loading base currency…')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /^Book / })).toBeNull();
+    expect(api.executeMatches).not.toHaveBeenCalled();
   });
 
   it('renders the statement as the page h1 (screen-entry focus target)', async () => {

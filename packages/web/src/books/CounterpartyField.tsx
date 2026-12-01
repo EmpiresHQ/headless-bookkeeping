@@ -24,6 +24,7 @@ import { sameValues } from '../lib/unsavedChanges';
 import { sharedKeys } from '../queries/keys';
 import {
   useCustomers,
+  useEntities,
   useOrganizationCountry,
   useSuppliers,
 } from '../queries/shared';
@@ -145,6 +146,12 @@ export function useCounterparty({
   const qc = useQueryClient();
   const suppliersQ = useSuppliers();
   const customersQ = useCustomers();
+  // NEW choices stay role-filtered (the picker offers suppliers for an expense,
+  // customers for an invoice). The recorded identity is resolved against the
+  // AUTHORITATIVE unfiltered list instead: the API allows a document to keep a
+  // counterparty whose entity role is the other one, and that selection must
+  // stay readable and saveable.
+  const allEntitiesQ = useEntities();
   const query = role === 'supplier' ? suppliersQ : customersQ;
   const pick = useEntityPick(query);
   const receipt = useReceipt();
@@ -259,16 +266,17 @@ export function useCounterparty({
     if (started) onStart();
   };
 
-  // The recorded id resolved against the list AS IT IS — null until a row
-  // for it actually arrives. No placeholder entity is invented from an id.
+  // The recorded id resolved against the UNFILTERED entities as they are —
+  // null until a row for it actually arrives. No placeholder entity is
+  // invented from an id, and a role mismatch is NOT a disappearance.
   const recordedEntity =
     initialId === null
       ? null
-      : ((query.data ?? []).find((e) => e.id === initialId) ?? null);
+      : ((allEntitiesQ.data ?? []).find((e) => e.id === initialId) ?? null);
   const recordedGone =
     initialId !== null &&
     pick.entity === null &&
-    query.data !== undefined &&
+    allEntitiesQ.data !== undefined &&
     recordedEntity === null;
   const entity = pick.entity ?? recordedEntity;
   const selectedId =

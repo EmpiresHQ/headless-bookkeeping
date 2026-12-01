@@ -38,6 +38,48 @@ import {
   type SourceState,
 } from './register';
 
+/**
+ * One kind's footer total. Three honest states:
+ * - excluded by the current type filter → said as excluded (not zero/unknown);
+ * - its source has not answered → "loading…" / "unavailable", never a dash
+ *   that reads as a complete total (the source's LoadError carries the Retry);
+ * - answered → the per-currency figure.
+ */
+function KindTotal({
+  label,
+  state,
+  included,
+  totals,
+}: {
+  label: string;
+  state: string | null;
+  included: boolean;
+  totals: string;
+}) {
+  if (!included) {
+    return (
+      <span>
+        {label}{' '}
+        <b className="font-medium text-ink-2">not included by this filter</b>
+      </span>
+    );
+  }
+  if (state !== null) {
+    // The source read's own LoadError already carries the Retry: the totals
+    // footer states the state and adds no anonymous second recovery button.
+    return (
+      <span>
+        {label} <b className="font-semibold text-ink-2">{state}</b>
+      </span>
+    );
+  }
+  return (
+    <span>
+      {label} <b className="font-semibold tabular-nums">{totals || '—'}</b>
+    </span>
+  );
+}
+
 /** One quiet inline link for the adjacent surfaces this register does not
  *  absorb (review queue, source archive, credit notes). */
 function QuietLink({ to, children }: { to: string; children: string }) {
@@ -150,8 +192,22 @@ export function DocumentsScreen() {
   const totals = registerTotals(filtered);
   const pageWin = pageWindow(filtered.length, query.pageSize, query.page);
   const pageRows = filtered.slice(pageWin.start, pageWin.end);
-  const rowsReady = expensesQ.isSuccess && invoicesQ.isSuccess;
   const incomplete = expensesQ.isError || invoicesQ.isError;
+  // Per-KIND source state. A kind whose read has not answered is never shown
+  // as a complete/empty total: its footer entry states the state instead.
+  const kindState = (q: { isPending: boolean; isError: boolean }) =>
+    q.isError ? 'unavailable' : q.isPending ? 'loading…' : null;
+  const expenseState = kindState(expensesQ);
+  const invoiceState = kindState(invoicesQ);
+  const includesKind = (kind: 'acquisitions' | 'sales') =>
+    query.type === 'all' || query.type === kind;
+  // Totals cover every matching document only when every kind the current
+  // filter INCLUDES has answered. An excluded kind is not "unknown" — it is
+  // not part of this view at all.
+  const totalsComplete =
+    (query.type === 'sales' || expenseState === null) &&
+    (query.type === 'acquisitions' || invoiceState === null);
+  const rowsReady = totalsComplete;
 
   const rootRef = useRef<HTMLDivElement>(null);
   useReturnPosition(rootRef, rowsReady);
@@ -572,23 +628,29 @@ export function DocumentsScreen() {
                 ))}
               </tbody>
             </table>
-            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-t border-line px-4 py-3 text-[12px]">
-              <span>
-                Acquisitions{' '}
-                <b className="font-semibold tabular-nums">
-                  {formatNeutralTotals(totals.acquisitions) || '—'}
-                </b>
-              </span>
-              <span>
-                Sales{' '}
-                <b className="font-semibold tabular-nums">
-                  {formatNeutralTotals(totals.sales) || '—'}
-                </b>
-              </span>
-              <span className="text-[11px] text-ink-2">
-                Totals for all matching documents across pages, including
-                unposted items when shown.
-              </span>
+            <div
+              role="group"
+              aria-label="Document totals"
+              className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-t border-line px-4 py-3 text-[12px]"
+            >
+              <KindTotal
+                label="Acquisitions"
+                state={expenseState}
+                included={includesKind('acquisitions')}
+                totals={formatNeutralTotals(totals.acquisitions)}
+              />
+              <KindTotal
+                label="Sales"
+                state={invoiceState}
+                included={includesKind('sales')}
+                totals={formatNeutralTotals(totals.sales)}
+              />
+              {totalsComplete && (
+                <span className="text-[11px] text-ink-2">
+                  Totals for all matching documents across pages, including
+                  unposted items when shown.
+                </span>
+              )}
             </div>
             {pageWin.pageCount > 1 && (
               <div className="flex items-center justify-between gap-2 border-t border-line px-4 py-2">

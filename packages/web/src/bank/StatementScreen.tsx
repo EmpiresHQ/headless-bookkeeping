@@ -6,7 +6,7 @@ import {
   useSearchParams,
 } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { deleteBankStatement, fmtCents } from '../api';
+import { deleteBankStatement } from '../api';
 import {
   errorMessage,
   usePendingOperation,
@@ -36,6 +36,7 @@ import {
   useStatementMatches,
 } from '../queries/bank';
 import { ActiveFilters } from '../books/chips';
+import { useOrganization } from '../queries/settings';
 import { useSetFilterParam } from '../books/filters';
 import {
   KEEPS_POSITION,
@@ -45,6 +46,7 @@ import {
 } from '../lib/listPosition';
 import { searchNeedle } from '../lib/searchText';
 import { AmountText } from '../ui/AmountText';
+import { amountWithCurrency } from '../lib/money';
 import { Button } from '../ui/Button';
 import { Chip } from '../ui/Chip';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
@@ -155,7 +157,16 @@ function BucketLabel({ children }: { children: string }) {
 }
 
 /** "Decide yourself" row — plain navigation row. */
-function DecideRow({ line, onOpen }: { line: LineView; onOpen: () => void }) {
+function DecideRow({
+  line,
+  baseCurrency,
+  onOpen,
+}: {
+  line: LineView;
+  /** The organisation's effective base currency (the remainder's unit). */
+  baseCurrency: string | null;
+  onOpen: () => void;
+}) {
   const partial = line.recon?.reconStatus === 'partial';
   return (
     <button
@@ -174,7 +185,7 @@ function DecideRow({ line, onOpen }: { line: LineView; onOpen: () => void }) {
           </div>
           <div className="text-[12.5px] text-ink-2">
             {partial &&
-              `Partially matched · ${fmtCents(line.recon?.remaining ?? 0)} € left`}
+              `Partially matched · ${amountWithCurrency(line.recon?.remaining ?? 0, baseCurrency)} left`}
             <SharedSourceNote tx={line.tx} />
           </div>
         </div>
@@ -389,6 +400,20 @@ export function StatementScreen() {
   // says which control shows the progress.
   const op = usePendingOperation('Bank statement');
   const sessionTask = useSessionTask();
+  // Every match/remainder amount below is BASE cents (reconciliation API).
+  // The unit is the organisation's EFFECTIVE base currency; null is stated,
+  // never guessed as EUR.
+  const orgQ = useOrganization();
+  const baseCurrency =
+    orgQ.data?.effective_base_currency ?? orgQ.data?.base_currency ?? null;
+  const baseCurrencyReady =
+    orgQ.isSuccess &&
+    (orgQ.data.effective_base_currency !== undefined ||
+      orgQ.data.base_currency != null);
+  const baseCurrencyLoading =
+    !baseCurrencyReady && (orgQ.isPending || orgQ.isFetching);
+  const baseCurrencyUnavailable = !baseCurrencyReady && !baseCurrencyLoading;
+
   const [running, setRunning] = useState<'book' | 'confirm' | 'delete'>('book');
   const deleting = op.pending && running === 'delete';
   // The booking request as captured at click: while it is pending the Book
@@ -397,6 +422,8 @@ export function StatementScreen() {
     count: number;
     netCents: number;
     searched: boolean;
+    /** Frozen with netCents: a refresh must not relabel the pending figure. */
+    baseCurrency: string | null;
   } | null>(null);
   const booking = op.pending;
   const confirmBusy = op.pending;
@@ -431,7 +458,11 @@ export function StatementScreen() {
       ),
     [txQ.data, reconQ.data, matchesQ.data, proposalsQ.data],
   );
-  const loading = txQ.isPending || reconQ.isPending || matchesQ.isPending;
+  const loading =
+    txQ.isPending ||
+    reconQ.isPending ||
+    matchesQ.isPending ||
+    baseCurrencyLoading;
   // reconQ/matchesQ errors mean the worklist buckets (proposals/decide/done)
   // are computed on incomplete data — a silent dump into "Decide yourself"
   // is misleading, so they gate the full-screen error the same as txQ.
@@ -442,7 +473,7 @@ export function StatementScreen() {
       : matchesQ.isError
         ? matchesQ
         : null;
-  const hasBlockingError = failingQuery !== null;
+  const hasBlockingError = failingQuery !== null || baseCurrencyUnavailable;
   // Back from an opened line lands on its control again (issue #355): once
   // the lines, their reconciliation and matches are loaded (a failure shows
   // LoadError; its Retry restores the line again) and the AI proposals have
@@ -518,6 +549,7 @@ export function StatementScreen() {
           count: chosen.length,
           netCents,
           searched: needle !== null,
+          baseCurrency,
           pending: false,
         };
 
@@ -578,11 +610,13 @@ export function StatementScreen() {
   };
 
   const onBook = () => {
+    if (!baseCurrencyReady) return;
     const proposals = chosen;
     const captured = {
       count: chosen.length,
       netCents,
       searched: needle !== null,
+      baseCurrency,
     };
     // One record per booking series: staged → each activation → outcome;
     // a retry after a failure supersedes it.
@@ -669,6 +703,9 @@ export function StatementScreen() {
   };
 
   const onConfirmStaged = (m: MatchRowView) => {
+    if (!baseCurrencyReady) return;
+    // The match amount is BASE cents; freeze the unit with it.
+    const base = baseCurrency;
     const links = [
       {
         label: 'Bank line',
@@ -688,7 +725,7 @@ export function StatementScreen() {
           {
             action: 'Confirm match',
             title: statementTitle,
-            outcome: `Staged match to ${m.objectLabel} confirmed · ${fmtCents(m.amountMatched)} €`,
+            outcome: `Staged match to ${m.objectLabel} confirmed · ${amountWithCurrency(m.amountMatched, base)}`,
             tone: 'ok',
             links,
           },
@@ -829,6 +866,17 @@ export function StatementScreen() {
         resetDisabled={op.pending}
       />
 
+      {baseCurrencyLoading && (
+        <p role="status" className="px-4 py-3 text-sm text-ink-2">
+          Loading base currency…
+        </p>
+      )}
+      {baseCurrencyUnavailable && (
+        <LoadError
+          message="Base currency unavailable"
+          onRetry={() => void orgQ.refetch()}
+        />
+      )}
       {loading && <SkeletonRows count={5} />}
       {failingQuery && (
         <LoadError
@@ -886,7 +934,11 @@ export function StatementScreen() {
                     </span>
                     <span className="text-[10.5px] font-medium opacity-70">
                       {bookButton.netCents > 0 ? '+' : ''}
-                      {fmtCents(bookButton.netCents)} € net
+                      {amountWithCurrency(
+                        bookButton.netCents,
+                        bookButton.baseCurrency,
+                      )}{' '}
+                      net
                     </span>
                   </button>
                 </div>
@@ -915,6 +967,7 @@ export function StatementScreen() {
                   <DecideRow
                     key={line.tx.id}
                     line={line}
+                    baseCurrency={baseCurrency}
                     onOpen={() => openTx(line.tx.id)}
                   />
                 ))}

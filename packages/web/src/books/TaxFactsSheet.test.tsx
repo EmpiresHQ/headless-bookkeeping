@@ -58,6 +58,146 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 describe('recorded expense tax facts', () => {
+  it('records hire facts requested by the preview without calculating a tax treatment', async () => {
+    mount({ eu_vat_facts: { supplyType: 'services' } });
+    fireEvent.click(screen.getByText('Special service facts'));
+    select('Hire duration (days)', '7');
+    select('Vehicle kind', 'other');
+    save();
+    await waitFor(() =>
+      expect(updateExpenseDraft).toHaveBeenCalledWith(2, {
+        eu_vat_facts: {
+          supplyType: 'services',
+          hireDays: 7,
+          vehicleKind: 'other',
+        },
+      }),
+    );
+  });
+  it('opens the special facts when hire duration is the only recorded observation', () => {
+    mount({ eu_vat_facts: { hireDays: 7 } });
+    expect(screen.getByLabelText('Hire duration (days)')).toBeVisible();
+  });
+  it('rejects invalid hire duration and clears it without inventing a value', async () => {
+    mount({ eu_vat_facts: { hireDays: 7, vehicleKind: 'other' } });
+    for (const value of ['0', '-1', '1.5', '9'.repeat(400)]) {
+      select('Hire duration (days)', value);
+      expect(
+        screen.getByRole('button', { name: 'Save tax facts' }),
+      ).toBeDisabled();
+    }
+    select('Hire duration (days)', '');
+    save();
+    await waitFor(() =>
+      expect(updateExpenseDraft).toHaveBeenCalledWith(2, {
+        eu_vat_facts: { vehicleKind: 'other' },
+      }),
+    );
+  });
+  it('records onboard and attendance facts without inferring unknown confirmations', async () => {
+    mount();
+    fireEvent.click(screen.getByText('Special service facts'));
+    select('Onboard catering', 'yes');
+    select('Intra-community passenger section', 'no');
+    select('Departure country', 'fi');
+    select('Attendance', 'virtual');
+    save();
+    await waitFor(() =>
+      expect(updateExpenseDraft).toHaveBeenCalledWith(2, {
+        eu_vat_facts: {
+          onboard: true,
+          onboardIntraCommunity: false,
+          departureCountry: 'FI',
+          attendance: 'virtual',
+        },
+      }),
+    );
+  });
+  it('preserves valid recorded scientific-notation distances during an unrelated edit', async () => {
+    const route = [{ from: 'EE', to: 'FI', distanceKm: 1e-7 }];
+    const transportDistanceByCountry = [{ country: 'EE', distanceKm: 1e21 }];
+    mount({ eu_vat_facts: { route, transportDistanceByCountry } });
+    select('Purchase is for business purposes', 'no');
+    save();
+    await waitFor(() =>
+      expect(updateExpenseDraft).toHaveBeenCalledWith(2, {
+        eu_vat_facts: {
+          route,
+          transportDistanceByCountry,
+          businessPurpose: false,
+        },
+      }),
+    );
+  });
+  it('explains an invalid special fact even after its section is collapsed', async () => {
+    mount();
+    fireEvent.click(screen.getByText('Special service facts'));
+    fireEvent.click(screen.getByRole('button', { name: 'Add journey leg' }));
+    fireEvent.click(screen.getByText('Special service facts'));
+    expect(
+      await screen.findByRole('button', {
+        name: 'Review special service facts',
+      }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole('button', { name: 'Save tax facts' }),
+    ).toBeDisabled();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Review special service facts' }),
+    );
+    expect(screen.getByLabelText('Journey 1 from')).toBeVisible();
+  });
+  it('clears the route key when the last journey is removed', async () => {
+    mount({ eu_vat_facts: { route: [{ from: 'EE', to: 'FI' }] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove journey 1' }));
+    save();
+    await waitFor(() =>
+      expect(updateExpenseDraft).toHaveBeenCalledWith(2, {
+        eu_vat_facts: null,
+      }),
+    );
+  });
+  it('records individual journey legs requested by passenger transport preview', async () => {
+    mount();
+    fireEvent.click(screen.getByText('Special service facts'));
+    fireEvent.click(screen.getByRole('button', { name: 'Add journey leg' }));
+    select('Journey 1 from', 'ee');
+    select('Journey 1 to', 'fi');
+    save();
+    await waitFor(() =>
+      expect(updateExpenseDraft).toHaveBeenCalledWith(2, {
+        eu_vat_facts: { route: [{ from: 'EE', to: 'FI' }] },
+      }),
+    );
+  });
+
+  it.each([{ businessPurpose: false }, { evidence: [] }])(
+    'preserves remaining recorded facts when clearing the last country: %j',
+    async (remaining) => {
+      mount({
+        eu_vat_facts: { ...remaining, receivingEstablishmentCountry: 'EE' },
+      });
+      select('Receiving establishment country', '');
+      save();
+      await waitFor(() =>
+        expect(updateExpenseDraft).toHaveBeenCalledWith(2, {
+          eu_vat_facts: remaining,
+        }),
+      );
+    },
+  );
+  it('lets the operator clear an already saved empty fact set without inventing a fact first', async () => {
+    mount({ eu_vat_facts: {} });
+    expect(
+      screen.getByRole('button', { name: 'Save tax facts' }),
+    ).toBeEnabled();
+    save();
+    await waitFor(() =>
+      expect(updateExpenseDraft).toHaveBeenCalledWith(2, {
+        eu_vat_facts: null,
+      }),
+    );
+  });
   it('starts unknown and closes cleanly when untouched', () => {
     const { onOpenChange } = mount();
     expect(screen.getByLabelText('Recipient status')).toHaveValue('');
@@ -122,7 +262,7 @@ describe('recorded expense tax facts', () => {
       vi.mocked(updateExpenseDraft).mock.calls[1],
     );
   });
-  it('requires an explicit valid country and can clear an existing country', async () => {
+  it('clearing the last tax fact restores absent facts for domestic tax resolution', async () => {
     mount({ eu_vat_facts: { receivingEstablishmentCountry: 'EE' } });
     select('Receiving establishment country', 'E');
     expect(
@@ -131,7 +271,9 @@ describe('recorded expense tax facts', () => {
     select('Receiving establishment country', '');
     save();
     await waitFor(() =>
-      expect(updateExpenseDraft).toHaveBeenCalledWith(2, { eu_vat_facts: {} }),
+      expect(updateExpenseDraft).toHaveBeenCalledWith(2, {
+        eu_vat_facts: null,
+      }),
     );
   });
   it('allows pending fact correction with its approval consequence stated', () => {

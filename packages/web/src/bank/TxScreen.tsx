@@ -1,7 +1,9 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { createPrepayment, fmtCents, markBankFee, markPersonal } from '../api';
+import { amountWithCurrency } from '../lib/money';
+import { useOrganization } from '../queries/settings';
+import { createPrepayment, markBankFee, markPersonal } from '../api';
 import type { AdvanceTaxInput } from '../api';
 import type { BankTransaction } from '../api';
 import {
@@ -149,6 +151,19 @@ function TxScreenFor({
   // resumes, never creating a second expense. This instance keeps the
   // TxScreen lifetime (the ordinary form has its own for its form lifetime).
   const { run: runBankExpense } = useBankExpense({ statementId, tx, op });
+  // The organisation's EFFECTIVE base currency: every match amount on this
+  // screen is BASE cents (reconciliation API), never the bank line's own
+  // currency. Null is honest — never defaulted to EUR.
+  const orgQ = useOrganization();
+  const baseCurrency =
+    orgQ.data?.effective_base_currency ?? orgQ.data?.base_currency ?? null;
+  // A successful explicit null is different from an unread organization or a
+  // PUT response that has not yet been enriched with the inherited currency.
+  const baseCurrencyReady =
+    orgQ.isSuccess &&
+    (orgQ.data.effective_base_currency !== undefined ||
+      orgQ.data.base_currency != null);
+
   const recorded = useRecordedFor(lineSubject(statementId, txId));
   // Only a record from BEFORE this screen opened (a reload, a return) is
   // repeated here — this screen's own failures show their own notice.
@@ -172,7 +187,8 @@ function TxScreenFor({
       `line:${action}`,
       {
         action,
-        title: `${txTitle(tx)} · ${fmtCents(tx.amount)} €`,
+        // The source line's own currency, never the base one.
+        title: `${txTitle(tx)} · ${amountWithCurrency(tx.amount, tx.currency)}`,
         subject: lineSubject(statementId, txId),
         outcome,
         tone,
@@ -218,13 +234,15 @@ function TxScreenFor({
     matchIds: number[],
     totalCents: number,
     record: ResultHandle | null,
+    /** The base currency CAPTURED when the booking started (frozen labels). */
+    base: string | null,
   ) => {
-    const total = fmtCents(totalCents);
+    const total = amountWithCurrency(totalCents, base);
     // Undo belongs to the session that booked the matches.
     const undo = sessionTask();
     let removed = 0;
     leaveToStatement();
-    toastUndo(`Matched · ${total} €`, () =>
+    toastUndo(`Matched · ${total}`, () =>
       undo(
         (stage) =>
           undoMatches(statementId, matchIds, stage, (n) => {
@@ -240,7 +258,7 @@ function TxScreenFor({
             // The booking's record now says what is true (#259).
             record?.update({
               action: 'Match · undone',
-              outcome: `Match undone (${total} €) — the line is unmatched again.`,
+              outcome: `Match undone (${total}) — the line is unmatched again.`,
               tone: 'ok',
             });
             return invalidateStatement(qc, statementId);
@@ -266,7 +284,10 @@ function TxScreenFor({
     setCreateDone(true);
     if (r.outcome === 'matched') {
       // The expense is POSTED — deleting it is not legal, so no Undo lie.
-      toastOk(`Expense created & matched · ${fmtCents(tx?.amount ?? 0)} €`);
+      // The created expense carries the SOURCE line's currency.
+      toastOk(
+        `Expense created & matched · ${amountWithCurrency(tx?.amount ?? 0, tx?.currency ?? null)}`,
+      );
     } else {
       toastOk(
         `Expense created — held for approval: ${r.reason}. Match it after approval.`,
@@ -284,7 +305,7 @@ function TxScreenFor({
         ctx.check();
         simpleRecord(
           'Bank fee',
-          `Booked evidenced conversion fee · ${fmtCents(tx?.conversion_fee ?? 0)} ${tx?.currency ?? 'EUR'}`,
+          `Booked evidenced conversion fee · ${amountWithCurrency(tx?.conversion_fee ?? 0, tx?.currency ?? null)}`,
           'ok',
           ctx.live,
         );
@@ -419,7 +440,9 @@ function TxScreenFor({
       onSuccess: (r) => {
         setOtherOpen(false);
         if (r.outcome === 'matched') {
-          toastOk(`Bank fee recorded · ${fmtCents(amount)} ${tx.currency}`);
+          toastOk(
+            `Bank fee recorded · ${amountWithCurrency(amount, tx.currency)}`,
+          );
         } else {
           toastOk(`Bank fee held for approval: ${r.reason}`);
         }
@@ -465,6 +488,21 @@ function TxScreenFor({
   /** The state-dependent body — a switch over `TxState` so adding a kind
    *  without handling it here is a compile error, not a silent no-op. */
   const renderState = (tx: BankTransaction): ReactNode => {
+    if (
+      (state.kind === 'candidates' || state.kind === 'matched') &&
+      !baseCurrencyReady
+    ) {
+      return orgQ.isPending || orgQ.isFetching ? (
+        <p role="status" className="px-4 py-3 text-sm text-ink-2">
+          Loading base currency…
+        </p>
+      ) : (
+        <LoadError
+          message="Base currency unavailable"
+          onRetry={() => void orgQ.refetch()}
+        />
+      );
+    }
     switch (state.kind) {
       case 'loading':
         return <SkeletonRows count={3} />;
@@ -479,10 +517,10 @@ function TxScreenFor({
         return (
           <TxMatched
             statementId={statementId}
-            tx={tx}
             active={state.active}
             staged={state.staged}
             recon={recon}
+            baseCurrency={baseCurrency}
             onChanged={() => void invalidateStatement(qc, statementId)}
           />
         );
@@ -493,6 +531,7 @@ function TxScreenFor({
             tx={tx}
             result={state.result}
             preselectVoucherIds={preselect}
+            baseCurrency={baseCurrency}
             op={op}
             onMatched={onMatched}
           />

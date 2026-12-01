@@ -851,9 +851,14 @@ describe('ApprovalScreen', () => {
     await waitFor(() =>
       expect(router.state.location.pathname).toBe('/inbox/approval/8'),
     );
+    // Router state can advance before React commits the next screen. Wait
+    // for item 8 itself, not the identically named button on item 7.
+    await screen.findByRole('heading', { name: /^Approval #8(?:,|$)/ });
+    const nextReject = await screen.findByRole('button', { name: 'Reject…' });
+    await waitFor(() => expect(nextReject).toBeEnabled());
     // Item 8's sheet must start CLEAN — a pre-filled reason from item 7
     // would let a stale justification land in item 8's audit trail.
-    fireEvent.click(await screen.findByRole('button', { name: 'Reject…' }));
+    fireEvent.click(nextReject);
     const textarea = await screen.findByPlaceholderText(
       /why this should not be posted/i,
     );

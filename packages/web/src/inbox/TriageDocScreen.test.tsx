@@ -584,11 +584,16 @@ describe('TriageDocScreen', () => {
     await waitFor(() =>
       expect(router.state.location.pathname).toBe('/inbox/doc/13'),
     );
+    // The location may update before React commits document 13. Do not
+    // click document 12's identically named button during that transition.
+    await screen.findByRole('heading', { name: /^Document later\.pdf(?:,|$)/ });
+    const nextReview = await screen.findByRole('button', {
+      name: 'Review extracted data',
+    });
+    await waitFor(() => expect(nextReview).toBeEnabled());
     // Reopen on doc 13: MUST be a fresh sheet instance — 13's prefill, no
     // stale 12 fields, and a submit button that is not stuck busy ('…').
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Review extracted data' }),
-    );
+    fireEvent.click(nextReview);
     expect(await screen.findByDisplayValue('99.00')).toBeInTheDocument();
     expect(screen.queryByDisplayValue('48.20')).not.toBeInTheDocument();
     expect(

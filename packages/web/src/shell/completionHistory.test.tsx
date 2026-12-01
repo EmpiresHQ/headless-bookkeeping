@@ -141,7 +141,11 @@ function mockApi() {
   vi.mocked(api.getEntities).mockResolvedValue([]);
   vi.mocked(api.getReportingPeriods).mockResolvedValue([]);
   vi.mocked(api.getCategories).mockResolvedValue([]);
-  vi.mocked(api.getOrganization).mockResolvedValue({ id: 1 } as never);
+  vi.mocked(api.getOrganization).mockResolvedValue({
+    id: 1,
+    base_currency: 'EUR',
+    effective_base_currency: 'EUR',
+  } as never);
   vi.mocked(api.fetchDocumentPreviewObjectUrl).mockRejectedValue(
     new Error('no preview'),
   );

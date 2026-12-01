@@ -6,7 +6,7 @@ import {
   resolveSupplier,
   type TriageOutcome,
 } from '../api';
-import { signedEuros } from '../lib/money';
+import { signedMoney } from '../lib/money';
 import { usePendingOperation } from '../lib/pendingOperation';
 import { useUnsavedChanges } from '../lib/unsavedChanges';
 import { inboxKeys } from '../queries/inbox';
@@ -101,7 +101,10 @@ export function ResolveSupplierSheet({
   });
 
   const draft = draftQ.data?.draft;
-  const amount = draft !== undefined ? signedEuros(-draft.gross_amount) : null;
+  const amount =
+    draft !== undefined
+      ? signedMoney(-draft.gross_amount, draft.currency)
+      : null;
 
   const finish = (supplierEntityId: number) => {
     op.run(() => resolveSupplier(documentId, supplierEntityId), {
@@ -192,7 +195,8 @@ export function ResolveSupplierSheet({
         )}
         {draft !== undefined && (
           <p className="text-[13px] text-ink-2">
-            AI read: {draft.category} · {signedEuros(-draft.gross_amount)} ·{' '}
+            AI read: {draft.category} ·{' '}
+            {signedMoney(-draft.gross_amount, draft.currency)} ·{' '}
             {absoluteDateFromIso(draft.tax_point_date)}
           </p>
         )}
