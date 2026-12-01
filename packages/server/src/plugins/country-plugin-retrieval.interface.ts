@@ -4,6 +4,7 @@ import {
   SupplierFacts,
   VATCode,
 } from './country-plugin.interface';
+import type { VatCodeDirectory } from './vat-directory.types';
 
 /** A VAT computation broken out for display — nothing is posted or registered. */
 export interface VatComputation {
@@ -95,6 +96,18 @@ export interface CountryPluginRetrieval {
    * Omitting it keeps the current rate — every pre-existing caller is unchanged.
    */
   getVatRate(vatCode: VATCode, onDate?: string): number;
+
+  /**
+   * The plugin-owned VAT directory (ADR-0044): one typed description per code
+   * the plugin recognises, plus honest plugin identity.
+   *
+   * DESCRIPTIVE ONLY. It carries no numeric rate (that is `getVatRate(code,
+   * onDate)` for the requested day, so a dated history has one source) and no
+   * `selectable` flag: presence here does not authorize assigning the code to
+   * a document — applicability stays with the posting/preview facts. The code
+   * set must equal `getVATCodes()`; a coverage test enforces it.
+   */
+  getVatCodeDirectory(): VatCodeDirectory;
 
   /** Pure VAT arithmetic on a net amount (minor units) under a VAT code. */
   computeVat(netMinorUnits: number, vatCode: VATCode): VatComputation;

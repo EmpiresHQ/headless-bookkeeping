@@ -7,6 +7,7 @@ import {
   VATCode,
 } from './country-plugin.interface';
 import { NullCountryPlugin } from './null-country.plugin';
+import type { VatCodeDirectory } from './vat-directory.types';
 
 /**
  * The VAT code this plugin deliberately rejects to force a semantic Rule
@@ -47,6 +48,32 @@ export class StrictTestPlugin extends NullCountryPlugin {
 
   override getVATCodes(): VATCode[] {
     return [...super.getVATCodes(), STRICT_REJECTED_VAT];
+  }
+
+  /**
+   * The strict plugin's directory = the neutral one plus the code it
+   * deliberately REJECTS. Describing it keeps the directory invariant
+   * ("every getVATCodes() code is described") true, and the description says
+   * what it is: a test lever, never a usable treatment.
+   */
+  override getVatCodeDirectory(): VatCodeDirectory {
+    const base = super.getVatCodeDirectory();
+    return {
+      plugin: { ...base.plugin, id: this.getName() },
+      codes: [
+        ...base.codes,
+        {
+          code: STRICT_REJECTED_VAT,
+          label: 'Strict test rejected code',
+          direction: 'none',
+          purpose:
+            'Test-only code: the strict plugin emits it for one category so validation REFUSES it. It is not a VAT treatment and is never posted.',
+          lifecycle: 'legacy',
+          rateBasis: 'static',
+          owner: 'plugin',
+        },
+      ],
+    };
   }
 
   override getCategories(): CategoryDef[] {

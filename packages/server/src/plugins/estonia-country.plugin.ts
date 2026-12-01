@@ -35,7 +35,17 @@ import {
   KmdClassificationContext,
   VatComputation,
 } from './country-plugin-retrieval.interface';
-import { NULL_VAT_CODE } from '../ledger/posting/vat-constants';
+import {
+  NULL_STANDARD_VAT_DESCRIPTION,
+  NULL_VAT_CODE,
+} from '../ledger/posting/vat-constants';
+import type {
+  VatCodeDirectory,
+  VatCodeDirection,
+  VatCodeLifecycle,
+  VatCodeOwner,
+  VatRateBasis,
+} from './vat-directory.types';
 import { UnresolvedVatTreatmentError } from './vat-treatment.errors';
 import type {
   InputVatEntitlement,
@@ -107,39 +117,178 @@ export class EstoniaCountryPlugin implements CountryPlugin {
   constructor(private readonly fxRates: FxRateService) {}
 
   /**
-   * VAT_RATES: numeric rates (0.0–1.0) for every EE VAT code.
-   * Reverse-charge is self-accounted at the standard 24% rate.
-   * NULL_STANDARD sentinel resolves to 0 (not subject to VAT reporting).
+   * THE Estonian VAT code table (ADR-0044, packet 08a): one entry per code,
+   * holding its rate AND its human description. Co-locating them means a new
+   * code cannot be added without saying what it is, and the directory can
+   * never drift from the rates.
+   *
+   * `rateBasis: 'dated'` is a promise backed by `getVatRate`: the standard
+   * rate moved 20% → 22% (2024-01-01) → 24% (2025-07-01) and those five codes
+   * answer for the requested day. Every other code is `static` — a single
+   * current value; that is NOT a claim that reduced-rate history is
+   * implemented, so a past-date answer for it is the present rate.
+   *
+   * `lifecycle: 'legacy'` codes stay valid for documents already carrying them
+   * but are never proposed for new work. `owner: 'kernel'` marks the kernel's
+   * NULL_STANDARD sentinel: a posting convention, not an Estonian VAT regime.
    */
-  private static readonly VAT_RATES: Record<string, number> = {
-    EE_OUTPUT_24: 0.24,
-    EE_INPUT_24: 0.24,
-    EE_OUTPUT_13: 0.13,
-    EE_INPUT_13: 0.13,
-    EE_OUTPUT_9: 0.09,
-    EE_INPUT_9: 0.09,
-    EE_ZERO: 0,
-    EE_INPUT_PASSENGER_ZERO: 0,
-    EE_INPUT_ONBOARD_ZERO: 0,
+  private static readonly VAT_CODES: Record<
+    string,
+    {
+      rate: number;
+      label: string;
+      direction: VatCodeDirection;
+      purpose: string;
+      lifecycle: VatCodeLifecycle;
+      rateBasis: VatRateBasis;
+      owner: VatCodeOwner;
+    }
+  > = {
+    EE_OUTPUT_24: {
+      rate: 0.24,
+      label: 'Standard-rated domestic sale',
+      direction: 'output',
+      purpose:
+        'A domestic supply taxed at the standard rate in force at the tax point.',
+      lifecycle: 'current',
+      rateBasis: 'dated',
+      owner: 'plugin',
+    },
+    EE_INPUT_24: {
+      rate: 0.24,
+      label: 'Standard-rated domestic purchase',
+      direction: 'input',
+      purpose:
+        'A domestic purchase carrying the standard rate in force at the tax point.',
+      lifecycle: 'current',
+      rateBasis: 'dated',
+      owner: 'plugin',
+    },
+    EE_OUTPUT_13: {
+      rate: 0.13,
+      label: 'Reduced-rate domestic sale',
+      direction: 'output',
+      purpose:
+        'A domestic supply under the reduced rate. The value is the CURRENT one: this code has no dated history here, so it is not evidence for a past period.',
+      lifecycle: 'current',
+      rateBasis: 'static',
+      owner: 'plugin',
+    },
+    EE_INPUT_13: {
+      rate: 0.13,
+      label: 'Reduced-rate domestic purchase',
+      direction: 'input',
+      purpose:
+        'A domestic purchase under the reduced rate. The value is the CURRENT one: this code has no dated history here.',
+      lifecycle: 'current',
+      rateBasis: 'static',
+      owner: 'plugin',
+    },
+    EE_OUTPUT_9: {
+      rate: 0.09,
+      label: 'Low-rate domestic sale',
+      direction: 'output',
+      purpose:
+        'A domestic supply under the low rate. The value is the CURRENT one: this code has no dated history here, so it is not evidence for a past period.',
+      lifecycle: 'current',
+      rateBasis: 'static',
+      owner: 'plugin',
+    },
+    EE_INPUT_9: {
+      rate: 0.09,
+      label: 'Low-rate domestic purchase',
+      direction: 'input',
+      purpose:
+        'A domestic purchase under the low rate. The value is the CURRENT one: this code has no dated history here.',
+      lifecycle: 'current',
+      rateBasis: 'static',
+      owner: 'plugin',
+    },
+    EE_ZERO: {
+      rate: 0,
+      label: 'Zero-rated domestic supply',
+      direction: 'output',
+      purpose:
+        'A 0% supply with no special cross-border meaning (KMD row 3 base, no VD entry).',
+      lifecycle: 'current',
+      rateBasis: 'static',
+      owner: 'plugin',
+    },
+    EE_INPUT_PASSENGER_ZERO: {
+      rate: 0,
+      label: 'International passenger transport purchase',
+      direction: 'input',
+      purpose:
+        'A qualifying international passenger journey: no Estonian VAT is charged, so none is reclaimed.',
+      lifecycle: 'current',
+      rateBasis: 'static',
+      owner: 'plugin',
+    },
+    EE_INPUT_ONBOARD_ZERO: {
+      rate: 0,
+      label: 'Onboard services, international ship or aircraft',
+      direction: 'input',
+      purpose:
+        'Qualifying onboard services on an international ship/aircraft journey: zero-rated in Estonia.',
+      lifecycle: 'current',
+      rateBasis: 'static',
+      owner: 'plugin',
+    },
     // LEGACY reverse-charge code (pre-#210). It collapsed an intra-EU
     // acquisition and a third-country one into a single code, so a voucher
     // carrying it does not say which KMD acquisition row (6 or 7) its base
     // belongs to. Nothing produces it any more; it stays a VALID code because
     // vouchers that carry it are posted, immutable and must keep rendering —
     // and classifyKmd reports it as UNRESOLVED rather than guessing row 7.
-    EE_REVERSE_CHARGE: 0.24,
+    EE_REVERSE_CHARGE: {
+      rate: 0.24,
+      label: 'Reverse-charged acquisition (origin not recorded)',
+      direction: 'reverse_charge',
+      purpose:
+        'A legacy acquisition code written before the origin was recorded. It does not say whether the acquisition was intra-Community (KMD row 6) or from a third country (row 7), so the return keeps it unresolved and flags it for review. Kept for documents that already carry it; never chosen for new work.',
+      lifecycle: 'legacy',
+      rateBasis: 'dated',
+      owner: 'plugin',
+    },
     // Reverse charge on an intra-Community acquisition — goods/services from a
     // taxable person of another member state (KMS §3 lg 4, §4 lg 1 p 5).
     // KMD row 6, inside the row-1 taxable base (issue #210).
-    EE_REVERSE_CHARGE_EU: 0.24,
+    EE_REVERSE_CHARGE_EU: {
+      rate: 0.24,
+      label: 'Reverse-charged intra-EU acquisition',
+      direction: 'reverse_charge',
+      purpose:
+        'Goods or services acquired from a taxable person of another member state; the buyer self-assesses the standard rate (KMD row 6).',
+      lifecycle: 'current',
+      rateBasis: 'dated',
+      owner: 'plugin',
+    },
     // Reverse charge on an acquisition from OUTSIDE the Community — the
     // general-rule service imported from a third-country business, self-
     // assessed under KMS §10 lg 5. KMD row 7, inside the row-1 taxable base.
-    EE_REVERSE_CHARGE_3RD_COUNTRY: 0.24,
+    EE_REVERSE_CHARGE_3RD_COUNTRY: {
+      rate: 0.24,
+      label: 'Reverse-charged third-country acquisition',
+      direction: 'reverse_charge',
+      purpose:
+        'A general-rule service acquired from a third-country business; the buyer self-assesses the standard rate (KMD row 7).',
+      lifecycle: 'current',
+      rateBasis: 'dated',
+      owner: 'plugin',
+    },
     // 0% intra-EU B2B supply of services taxable in the customer's member state
     // (KMS §10 / VAT Directive Art. 44 & 196). Reported as 0% käive (KMD row 3)
     // and on the VD koondaruanne with tähis 3S — the VD form is filed manually.
-    EE_OUTPUT_0_EU: 0,
+    EE_OUTPUT_0_EU: {
+      rate: 0,
+      label: 'Zero-rated intra-EU business supply of services',
+      direction: 'output',
+      purpose:
+        'A business-to-business service taxed in the customer’s member state; 0% here, declared in KMD row 3.1 and on the VD koondaruanne (tähis 3S), which is filed manually.',
+      lifecycle: 'current',
+      rateBasis: 'static',
+      owner: 'plugin',
+    },
     // 0% general-rule service supplied to a THIRD-COUNTRY business (issue #209).
     // Place of supply is the customer's country (KMS §10 lg 1), so no Estonian
     // VAT arises. It is declared in KMD row 3 like any 0% supply, but — unlike
@@ -147,8 +296,18 @@ export class EstoniaCountryPlugin implements CountryPlugin {
     // koondaruanne: both are reports on supplies to other MEMBER STATES.
     // A distinct code (rather than the generic EE_ZERO) keeps that difference
     // visible in the ledger and in the per-code VAT summary.
-    EE_OUTPUT_0_3RD_COUNTRY: 0,
-    [NULL_VAT_CODE]: 0,
+    EE_OUTPUT_0_3RD_COUNTRY: {
+      rate: 0,
+      label: 'Zero-rated third-country business supply of services',
+      direction: 'output',
+      purpose:
+        'A general-rule service to a third-country business, taxed where the customer is established: 0% here, declared in KMD row 3 only (no VD entry).',
+      lifecycle: 'current',
+      rateBasis: 'static',
+      owner: 'plugin',
+    },
+    // Kernel-owned sentinel: its description is the kernel's single source.
+    [NULL_VAT_CODE]: { rate: 0, ...NULL_STANDARD_VAT_DESCRIPTION },
   };
 
   /**
@@ -226,7 +385,44 @@ export class EstoniaCountryPlugin implements CountryPlugin {
   // ── VAT codes ─────────────────────────────────────────────────────────────
 
   getVATCodes(): VATCode[] {
-    return Object.keys(EstoniaCountryPlugin.VAT_RATES);
+    return Object.keys(EstoniaCountryPlugin.VAT_CODES);
+  }
+
+  /**
+   * The plugin-owned VAT directory (ADR-0044). Descriptions come from the same
+   * table as the rates; the numeric rate is deliberately NOT included — the
+   * API reads `getVatRate(code, onDate)` for the requested day.
+   */
+  getVatCodeDirectory(): VatCodeDirectory {
+    return {
+      plugin: {
+        id: this.getName(),
+        jurisdiction: 'EE',
+        statutory: true,
+        note: null,
+        capabilities: {
+          // The kernel has no OSS settlement or return path, and this plugin
+          // produces no OSS code or treatment. Stated as a limitation, not a
+          // switch: no directory entry can enable it.
+          oss: false,
+          limitations: [
+            'The One Stop Shop (Union scheme) is not implemented: no OSS code, treatment or return is produced.',
+            'Reduced rates are a single current value — historical reduced-rate periods are not implemented.',
+          ],
+        },
+      },
+      codes: Object.entries(EstoniaCountryPlugin.VAT_CODES).map(
+        ([code, meta]) => ({
+          code,
+          label: meta.label,
+          direction: meta.direction,
+          purpose: meta.purpose,
+          lifecycle: meta.lifecycle,
+          rateBasis: meta.rateBasis,
+          owner: meta.owner,
+        }),
+      ),
+    };
   }
 
   // ── Category mapping ──────────────────────────────────────────────────────
@@ -603,7 +799,7 @@ export class EstoniaCountryPlugin implements CountryPlugin {
     vatCode: string,
     _context: { supplier: SupplierFacts; org: OrgContext },
   ): boolean {
-    return vatCode in EstoniaCountryPlugin.VAT_RATES;
+    return vatCode in EstoniaCountryPlugin.VAT_CODES;
   }
 
   // ── Input-VAT deduction entitlement ───────────────────────────────────────
@@ -1369,20 +1565,14 @@ export class EstoniaCountryPlugin implements CountryPlugin {
    *
    * Newest first; the first entry whose `from` is on or before the date wins.
    */
-  /** The codes whose rate IS the standard rate, and therefore moves with it. */
-  private static readonly STANDARD_RATE_CODES = new Set([
-    'EE_OUTPUT_24',
-    'EE_INPUT_24',
-    'EE_REVERSE_CHARGE',
-    'EE_REVERSE_CHARGE_EU',
-    'EE_REVERSE_CHARGE_3RD_COUNTRY',
-  ]);
-
   getVatRate(vatCode: string, onDate?: string): number {
-    if (onDate && EstoniaCountryPlugin.STANDARD_RATE_CODES.has(vatCode)) {
+    const meta = EstoniaCountryPlugin.VAT_CODES[vatCode];
+    // Only a code whose rateBasis is 'dated' answers for a past day; every
+    // other code is a static current value (see the table's contract).
+    if (onDate && meta?.rateBasis === 'dated') {
       return estonianStandardVatRate(onDate);
     }
-    return EstoniaCountryPlugin.VAT_RATES[vatCode] ?? 0;
+    return meta?.rate ?? 0;
   }
 
   computeVat(netMinorUnits: number, vatCode: string): VatComputation {

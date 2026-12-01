@@ -3,6 +3,18 @@ import { ApiTags, ApiOperation, ApiParam } from '@nestjs/swagger';
 import { AccountService } from './account.service';
 import { Account } from './types';
 
+/**
+ * The authoritative chart of accounts (ADR-0044).
+ *
+ * The rows are KERNEL-OWNED: every account comes from a kernel migration, and
+ * no country plugin adds one — a plugin only REFERENCES account codes in its
+ * category/treatment mappings. The chart also carries no activity or
+ * selectability metadata, so this API deliberately invents none: it returns the
+ * stored rows, and a referenced-but-unknown code is a 404.
+ *
+ * Read-only by design: changing the chart needs a separately designed,
+ * validated backend operation (there is none in this packet).
+ */
 @ApiTags('accounts')
 @Controller('api/accounts')
 export class AccountController {

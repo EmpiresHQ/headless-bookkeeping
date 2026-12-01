@@ -44,6 +44,7 @@ import { StatutorySubmissionModule } from './statutory-submission/statutory-subm
 import { ApiTokenGuard } from './auth/api-token.guard';
 import { MailboxModule } from './mailbox/mailbox.module';
 import { AllowancesModule } from './allowances/allowances.module';
+import { VatDirectoryModule } from './plugins/vat-directory/vat-directory.module';
 
 /**
  * Human-readable log output: a developer convenience for a long-lived process,
@@ -135,6 +136,7 @@ const PRETTY_LOGS =
     AnnualAccountsModule,
     MailboxModule,
     AllowancesModule,
+    VatDirectoryModule,
   ],
   providers: [
     {

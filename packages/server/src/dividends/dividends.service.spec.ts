@@ -1,4 +1,5 @@
 import type { AdvanceTaxPointDecision } from '../plugins/advance-tax-point.types';
+import type { VatCodeDirectory } from '../plugins/vat-directory.types';
 import { fxTestProviders } from '../../test/fx-fixtures';
 import { FxRateUnavailableError, ResolvedFxRate } from '../fx/fx-rate.types';
 import { Test, TestingModule } from '@nestjs/testing';
@@ -327,6 +328,29 @@ describe('DividendsService (integration)', () => {
       getVATCodes(): VATCode[] {
         return [NULL_VAT_CODE];
       }
+      getVatCodeDirectory(): VatCodeDirectory {
+        // These doubles are not about the VAT directory (ADR-0044).
+        return {
+          plugin: {
+            id: this.getName(),
+            jurisdiction: null,
+            statutory: false,
+            note: 'test double',
+            capabilities: { oss: false, limitations: ['test double'] },
+          },
+          codes: [
+            {
+              code: NULL_VAT_CODE,
+              label: 'Not subject to VAT reporting',
+              direction: 'none',
+              purpose: 'test double',
+              lifecycle: 'current',
+              rateBasis: 'static',
+              owner: 'kernel',
+            },
+          ],
+        };
+      }
       resolveCategoryMapping(
         _category: string,
         _supplierFacts: SupplierFacts,
@@ -604,6 +628,29 @@ describe('DividendsService (integration)', () => {
       }
       getVATCodes(): VATCode[] {
         return [NULL_VAT_CODE];
+      }
+      getVatCodeDirectory(): VatCodeDirectory {
+        // These doubles are not about the VAT directory (ADR-0044).
+        return {
+          plugin: {
+            id: this.getName(),
+            jurisdiction: null,
+            statutory: false,
+            note: 'test double',
+            capabilities: { oss: false, limitations: ['test double'] },
+          },
+          codes: [
+            {
+              code: NULL_VAT_CODE,
+              label: 'Not subject to VAT reporting',
+              direction: 'none',
+              purpose: 'test double',
+              lifecycle: 'current',
+              rateBasis: 'static',
+              owner: 'kernel',
+            },
+          ],
+        };
       }
       resolveCategoryMapping(
         _category: string,

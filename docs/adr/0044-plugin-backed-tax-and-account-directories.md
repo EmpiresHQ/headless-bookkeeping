@@ -14,3 +14,9 @@ The operator needs discoverable VAT treatments and a chart of accounts, not free
 The UI-redesign prototype currently copies VAT metadata and calculates a restricted reverse-charge example in browser JavaScript. Those are disposable interaction fixtures, **not an implementation of this decision**; production integration must replace them with API-backed directories and backend projection. The account snapshot is likewise a prototype export, not a second source of truth. This ADR records ownership and contracts, not completed endpoints or OSS support.
 
 Whether the production UI exposes editable entry projects is a separate scope decision: [ADR-0030](0030-operator-spa-on-headless-kernel.md) currently restricts it to business objects. The prototype explores that departure; this ADR does not silently supersede that restriction or the immutable-posting and correction rules.
+
+## Implementation boundary
+
+The first production directory API exposes plugin-owned VAT descriptions through `GET /api/vat-codes?on=YYYY-MM-DD`; dated rates are read through the plugin's existing rate resolver. Static-rate limitations, unsupported capabilities and neutral fallback identity are explicit. This reference endpoint does not select treatment or make an unsupported regime available.
+
+The account directory uses the existing persisted kernel chart through `GET /api/accounts` and `GET /api/accounts/:code`. Today that chart is seeded by migrations; it has no retirement/selectability metadata or dynamic country-plugin account provisioning. The UI must report only existing metadata. Plugin extensions remain an architectural capability requiring a separately validated provisioning change, not invented account records or flags in the browser.
