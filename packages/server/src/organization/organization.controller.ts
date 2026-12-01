@@ -4,6 +4,7 @@ import { OrganizationService } from './organization.service';
 import { Organization } from './types';
 import type { UpdateOrganizationDto } from './types';
 import { PluginLoader } from '../plugins/plugin-loader.service';
+import { effectiveBaseCurrency } from './ledger-basis';
 
 @ApiTags('organization')
 @Controller('api/organization')
@@ -18,8 +19,17 @@ export class OrganizationController {
     summary: 'Get the organization',
     description: 'Return the organization profile.',
   })
-  async getOrganization(): Promise<Organization> {
-    return this.organizationService.getOrganization();
+  async getOrganization(): Promise<
+    Organization & { effective_base_currency: string }
+  > {
+    const organization = await this.organizationService.getOrganization();
+    return {
+      ...organization,
+      effective_base_currency: effectiveBaseCurrency(
+        organization,
+        this.pluginLoader.resolve(organization.country),
+      ),
+    };
   }
 
   @Get('period-config')

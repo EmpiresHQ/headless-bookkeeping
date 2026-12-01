@@ -173,6 +173,8 @@ describe('GET /api/vat-codes (e2e)', () => {
       'on=2024-02-30',
       'on=0000-01-01',
       'on=today',
+      'date=2024-06-01',
+      'as_of=2024-06-01',
       'on=',
       'on=2024-06-01&on=2024-07-01',
       'on[x]=2024-06-01',
@@ -181,8 +183,9 @@ describe('GET /api/vat-codes (e2e)', () => {
     ]) {
       await get(`/api/vat-codes?${query}`).expect(400);
     }
-    // A single real day is accepted (years 1–99 included).
-    await get('/api/vat-codes?on=0001-01-01').expect(200);
+    // Syntactically valid dates outside the EE plugin's coverage are refused.
+    await get('/api/vat-codes?on=0001-01-01').expect(400);
+    await get('/api/vat-codes?on=9999-12-31').expect(400);
   });
 
   it('is read-only: no create/update/delete route exists', async () => {

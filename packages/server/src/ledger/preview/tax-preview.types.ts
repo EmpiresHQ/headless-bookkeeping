@@ -23,6 +23,8 @@ export interface TaxPreviewProjection {
   /** Factual assumptions the existing projection made (never new tax rules). */
   assumptions: string[];
   tax_point_date: string;
+  /** Actual currency of base_amount, resolved by the captured projection. */
+  base_currency: string | null;
   lines: DraftVoucherLine[];
   vat_decision?: EuVatDecision;
   input_vat_entitlement?: DraftVoucher['input_vat_entitlement'];

@@ -40,6 +40,7 @@ export interface VatCodesResponse {
     statutory: boolean;
     note: string | null;
     capabilities: VatDirectoryCapabilities;
+    rateHistory?: { from: string; through: string };
   };
   /** The day the rates answer for (YYYY-MM-DD). */
   as_of: string;
@@ -79,12 +80,10 @@ function todayUtc(): string {
  * so it is refused instead of silently falling back to today.
  */
 export function parseOnQuery(query: Record<string, unknown>): string {
-  const nested = Object.keys(query).find(
-    (key) => key !== 'on' && /^on([.[]|$)/.test(key),
-  );
+  const nested = Object.keys(query).find((key) => key !== 'on');
   if (nested !== undefined) {
     throw new BadRequestException(
-      `Invalid "${nested}" parameter — "on" takes one calendar day as YYYY-MM-DD, not a nested value.`,
+      `Invalid "${nested}" parameter — "on" takes one calendar day as YYYY-MM-DD, and no other query parameters.`,
     );
   }
   return parseOn(query.on);
@@ -151,6 +150,12 @@ export class VatDirectoryController {
     const org = await this.organizationService.getOrganization();
     const plugin = this.pluginLoader.resolve(org.country);
     const directory = plugin.getVatCodeDirectory();
+    const coverage = directory.plugin.rateHistory;
+    if (coverage && (asOf < coverage.from || asOf > coverage.through)) {
+      throw new BadRequestException(
+        `VAT directory rate history is available from ${coverage.from} through ${coverage.through}; the requested date ${asOf} is outside that coverage.`,
+      );
+    }
     return {
       plugin: directory.plugin,
       as_of: asOf,

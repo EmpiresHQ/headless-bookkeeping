@@ -1202,13 +1202,27 @@ export class ExpensesService {
   ): Promise<TaxPreviewSnapshot> {
     const row = await this.db
       .selectFrom('expense')
-      .select(['id', 'status', 'voucher_id', 'supplier_id'])
+      .select([
+        'id',
+        'status',
+        'voucher_id',
+        'supplier_id',
+        'claimant_id',
+        'currency',
+        'gross_amount',
+        'tax_point_date',
+      ])
       .where('id', '=', expenseId)
       .executeTakeFirst();
     if (!row) {
       throw new NotFoundException(`Expense ${expenseId} not found`);
     }
-    const factsFingerprint = await this.draftFactsFingerprint(expenseId);
+    const draftFingerprint = await this.draftFactsFingerprint(expenseId);
+    // Use the SAME read-only resolver as projection. This also fences changes
+    // to automatic candidates, identity aliases and a previously claimed line;
+    // the posting fingerprint alone covers only an operator's selection.
+    const settlement = await this.resolveBankSettlementLink(row, null);
+    const factsFingerprint = JSON.stringify([draftFingerprint, settlement]);
     const org = await this.db
       .selectFrom('organization')
       .select(['country', 'base_currency'])

@@ -17,10 +17,11 @@ import type { VATCode } from './country-plugin.interface';
 export type VatCodeDirection = 'output' | 'input' | 'reverse_charge' | 'none';
 
 /**
- * `current` = produced/usable now; `legacy` = still valid for rendering
+ * `current` = assigned by current posting rules; `recognized` = readable
+ * reference only, not assigned automatically; `legacy` = still valid for rendering
  * documents that already carry it, but nothing new produces it.
  */
-export type VatCodeLifecycle = 'current' | 'legacy';
+export type VatCodeLifecycle = 'current' | 'recognized' | 'legacy';
 
 /**
  * Where the rate answer comes from. `dated` = the plugin has an effective-
@@ -79,6 +80,8 @@ export interface VatDirectoryPluginInfo {
   note: string | null;
   /** What the plugin implements, stated by the plugin itself. */
   capabilities: VatDirectoryCapabilities;
+  /** Calendar coverage the directory can attest to; absent means static-only. */
+  rateHistory?: { from: string; through: string };
 }
 
 export interface VatCodeDirectory {

@@ -57,17 +57,16 @@ describe('VatDirectoryController', () => {
   });
 
   it('takes EVERY rate from the plugin for the requested day — no table here', async () => {
-    for (const on of ['2023-06-01', '2024-06-01', '2025-08-01']) {
+    for (const on of ['2024-06-01', '2025-08-01']) {
       const res = await controller.getVatCodes({ on });
       expect(res.codes).toHaveLength(estonia.getVATCodes().length);
       for (const code of res.codes) {
         expect(code.rate.value).toBe(estonia.getVatRate(code.code, on));
         expect(code.return_rows).toEqual(estonia.classifyKmd(code.code));
       }
-      // Date boundaries are the plugin's own: 20% → 22% → 24%.
+      // Date boundaries are the plugin's own: 22% → 24%.
       const rateOf = (code: string) =>
         res.codes.find((c) => c.code === code)?.rate.value;
-      if (on === '2023-06-01') expect(rateOf('EE_OUTPUT_24')).toBe(0.2);
       if (on === '2024-06-01') expect(rateOf('EE_OUTPUT_24')).toBe(0.22);
       if (on === '2025-08-01') expect(rateOf('EE_OUTPUT_24')).toBe(0.24);
       expect(res.codes.find((c) => c.code === 'EE_OUTPUT_24')?.rate.basis).toBe(
@@ -97,6 +96,29 @@ describe('VatDirectoryController', () => {
     });
     // The description never becomes a rate.
     for (const code of res.codes) expect(code.label).not.toMatch(/%|\d/);
+  });
+
+  it('distinguishes recognized codes from automatically assigned treatments', async () => {
+    const res = await controller.getVatCodes({ on: '2024-06-01' });
+    for (const code of [
+      'EE_OUTPUT_13',
+      'EE_INPUT_13',
+      'EE_OUTPUT_9',
+      'EE_INPUT_9',
+      'EE_ZERO',
+    ]) {
+      expect(res.codes.find((entry) => entry.code === code)?.lifecycle).toBe(
+        'recognized',
+      );
+    }
+  });
+
+  it('refuses dates outside the plugin declared directory coverage', async () => {
+    for (const on of ['0001-01-01', '2005-01-01', '2023-12-31', '9999-12-31']) {
+      await expect(controller.getVatCodes({ on })).rejects.toThrow(
+        /outside that coverage/,
+      );
+    }
   });
 
   it('reports a neutral fallback honestly when no statutory plugin is active', async () => {
@@ -140,6 +162,8 @@ describe('VatDirectoryController', () => {
     expect(parseOnQuery({ on: '2024-06-01' })).toBe('2024-06-01');
     expect(parseOnQuery({ on: '0001-01-01' })).toBe('0001-01-01');
     for (const query of [
+      { date: '2024-06-01' },
+      { as_of: '2024-06-01' },
       { 'on[x]': '2024-06-01' },
       { 'on[]': '2024-06-01' },
       { 'on.x': '2024-06-01' },

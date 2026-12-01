@@ -170,7 +170,7 @@ export class EstoniaCountryPlugin implements CountryPlugin {
       direction: 'output',
       purpose:
         'A domestic supply under the reduced rate. The value is the CURRENT one: this code has no dated history here, so it is not evidence for a past period.',
-      lifecycle: 'current',
+      lifecycle: 'recognized',
       rateBasis: 'static',
       owner: 'plugin',
     },
@@ -180,7 +180,7 @@ export class EstoniaCountryPlugin implements CountryPlugin {
       direction: 'input',
       purpose:
         'A domestic purchase under the reduced rate. The value is the CURRENT one: this code has no dated history here.',
-      lifecycle: 'current',
+      lifecycle: 'recognized',
       rateBasis: 'static',
       owner: 'plugin',
     },
@@ -190,7 +190,7 @@ export class EstoniaCountryPlugin implements CountryPlugin {
       direction: 'output',
       purpose:
         'A domestic supply under the low rate. The value is the CURRENT one: this code has no dated history here, so it is not evidence for a past period.',
-      lifecycle: 'current',
+      lifecycle: 'recognized',
       rateBasis: 'static',
       owner: 'plugin',
     },
@@ -200,7 +200,7 @@ export class EstoniaCountryPlugin implements CountryPlugin {
       direction: 'input',
       purpose:
         'A domestic purchase under the low rate. The value is the CURRENT one: this code has no dated history here.',
-      lifecycle: 'current',
+      lifecycle: 'recognized',
       rateBasis: 'static',
       owner: 'plugin',
     },
@@ -210,7 +210,7 @@ export class EstoniaCountryPlugin implements CountryPlugin {
       direction: 'output',
       purpose:
         'A 0% supply with no special cross-border meaning (KMD row 3 base, no VD entry).',
-      lifecycle: 'current',
+      lifecycle: 'recognized',
       rateBasis: 'static',
       owner: 'plugin',
     },
@@ -399,6 +399,10 @@ export class EstoniaCountryPlugin implements CountryPlugin {
         id: this.getName(),
         jurisdiction: 'EE',
         statutory: true,
+        rateHistory: {
+          from: '2024-01-01',
+          through: new Date().toISOString().slice(0, 10),
+        },
         note: null,
         capabilities: {
           // The kernel has no OSS settlement or return path, and this plugin
@@ -408,6 +412,8 @@ export class EstoniaCountryPlugin implements CountryPlugin {
           limitations: [
             'The One Stop Shop (Union scheme) is not implemented: no OSS code, treatment or return is produced.',
             'Reduced rates are a single current value — historical reduced-rate periods are not implemented.',
+            'Reference-only codes are recognized in existing entries but are not assigned automatically by current posting rules.',
+            'The directory supports standard-rate history from 2024-01-01 through the current UTC day; earlier and future dates require separate verification.',
           ],
         },
       },

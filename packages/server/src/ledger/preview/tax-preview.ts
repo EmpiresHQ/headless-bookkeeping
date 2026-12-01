@@ -81,11 +81,11 @@ export function assertPreviewable(
   id: number,
 ): void {
   if (PREVIEWABLE.has(snapshot.status)) return;
-  throw new ConflictException(
-    `Object ${id} is ${snapshot.status}; a tax projection exists only for a ` +
-      `draft or pending object. A posted entry is immutable — use its ledger ` +
-      `read or the correction flow.`,
-  );
+  throw new ConflictException({
+    code: 'tax_preview_status_unsupported',
+    retryable: false,
+    message: `Object ${id} is ${snapshot.status}; only draft or pending objects can be projected. Read the posted entry or use the correction flow.`,
+  });
 }
 
 /**
@@ -116,12 +116,11 @@ export async function withTaxPreviewGuard(
     after.orgCountry !== before.orgCountry ||
     after.orgBaseCurrency !== before.orgBaseCurrency;
   if (moved) {
-    throw new ConflictException(
-      `Object ${id} changed while the projection was being computed (its ` +
-        `status, its own facts, its counterparty, the organisation's country/` +
-        `VAT settings/base currency, or the settlement selection). Nothing ` +
-        `was projected from a mixture of states — request the projection again.`,
-    );
+    throw new ConflictException({
+      code: 'tax_preview_facts_moved',
+      retryable: true,
+      message: `Object ${id} changed while the projection was being computed. Refresh the document and request the projection again.`,
+    });
   }
   assertPreviewable(after, id);
   return { draft, before };
@@ -173,6 +172,10 @@ export function buildTaxPreview(args: {
         ? ['no_counterparty_treated_as_domestic']
         : [],
     tax_point_date: draft.tax_point_date,
+    base_currency:
+      draft.measured_base_currency ??
+      draft.measured_basis?.base_currency ??
+      null,
     lines: draft.lines,
     ...(draft.vat_decision !== undefined && {
       vat_decision: draft.vat_decision,

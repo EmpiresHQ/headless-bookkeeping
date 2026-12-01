@@ -13,7 +13,10 @@ import type {
   CrossBorderTreatment,
   OrgContext,
 } from '../../plugins/country-plugin.interface';
-import type { OrganizationBasisRow } from '../../organization/ledger-basis';
+import {
+  effectiveBaseCurrency,
+  type OrganizationBasisRow,
+} from '../../organization/ledger-basis';
 import type { InputVatEntitlement } from '../../plugins/input-vat-entitlement.types';
 import {
   NO_ENTITLEMENT,
@@ -179,6 +182,7 @@ export class VoucherProjectionService {
     // refused for any reverse-charge treatment and any stated VAT, so the
     // prescribed reference rate stays the sole rate where it is required.
     let fx: ResolvedFxRate;
+    let measured_base_currency: string;
     try {
       const c = await this.currencyService.toBase(
         netAmount,
@@ -186,13 +190,15 @@ export class VoucherProjectionService {
         facts.taxPointDate,
       );
       fx = { rate: c.rate, rateDate: c.rateDate, source: c.rateSource };
+      measured_base_currency = c.baseCurrency;
     } catch (err) {
+      measured_base_currency = effectiveBaseCurrency(org, plugin);
       const fallback = this.settlementFxFallback(
         err,
         facts,
         direction,
         crossTreatment?.treatment ?? null,
-        org.base_currency ?? plugin.getDefaultBaseCurrency(),
+        measured_base_currency,
       );
       if (fallback === null) throw err;
       fx = fallback;
@@ -226,6 +232,7 @@ export class VoucherProjectionService {
           voucher_number: 'PENDING',
           tax_point_date: facts.taxPointDate,
           measured_basis,
+          measured_base_currency,
           vat_decision: crossTreatment?.decision,
           input_vat_entitlement: entitlement,
           lines: this.reverseChargeLines(
@@ -253,6 +260,7 @@ export class VoucherProjectionService {
         voucher_number: 'PENDING',
         tax_point_date: facts.taxPointDate,
         measured_basis,
+        measured_base_currency,
         vat_decision: crossTreatment?.decision,
         input_vat_entitlement: entitlement,
         lines: this.purchaseLines(
@@ -273,6 +281,7 @@ export class VoucherProjectionService {
       voucher_number: 'PENDING',
       tax_point_date: facts.taxPointDate,
       measured_basis,
+      measured_base_currency,
       lines: this.saleLines(facts, netAmount, mapping, fx, baseAmount),
     };
   }

@@ -103,6 +103,11 @@ function VatCodeRow({ entry }: { entry: VatCodeEntry }) {
           </span>
           <span className="mt-1 flex flex-wrap items-center gap-1.5">
             <Chip tone="muted">{DIRECTION_LABEL[entry.direction]}</Chip>
+            {entry.lifecycle === 'recognized' && (
+              <Chip tone="muted">
+                reference only — not assigned automatically
+              </Chip>
+            )}
             {entry.lifecycle === 'legacy' && (
               <Chip tone="warn">legacy — kept for existing documents</Chip>
             )}
@@ -209,8 +214,9 @@ export function VatCodesScreen() {
   // The OSS limitation is shown ONCE: the plugin's own limitations list is the
   // source; a short status line stands in only when it is not already said.
   const ossInLimitations =
-    plugin?.capabilities.limitations.some((line) => /\boss\b|one stop shop/i.test(line)) ??
-    false;
+    plugin?.capabilities.limitations.some((line) =>
+      /\boss\b|one stop shop/i.test(line),
+    ) ?? false;
   const showOssStatus =
     plugin !== undefined &&
     plugin.capabilities.oss === false &&

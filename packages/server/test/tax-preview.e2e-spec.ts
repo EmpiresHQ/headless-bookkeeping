@@ -194,6 +194,26 @@ describe('Saved-document tax preview (packet 09a) E2E', () => {
     return out;
   }
 
+  async function fxRows(): Promise<Record<string, string[]>> {
+    const result: Record<string, string[]> = {};
+    for (const table of FX_TABLES) {
+      const rows = await sql<
+        Record<string, unknown>
+      >`select * from ${sql.table(table)}`.execute(db);
+      result[table] = rows.rows.map((row) => JSON.stringify(row));
+    }
+    return result;
+  }
+
+  function expectOnlyFxAdditions(
+    before: Record<string, string[]>,
+    after: Record<string, string[]>,
+  ) {
+    for (const table of FX_TABLES) {
+      expect(after[table]).toEqual(expect.arrayContaining(before[table]));
+    }
+  }
+
   function expectNoWrites(
     before: Record<string, string>,
     after: Record<string, string>,
@@ -211,6 +231,22 @@ describe('Saved-document tax preview (packet 09a) E2E', () => {
     expect(debit('amount')).toBe(credit('amount'));
     expect(debit('base_amount')).toBe(credit('base_amount'));
   }
+
+  it('reports the effective base currency when it is inherited from the country plugin', async () => {
+    await db.updateTable('organization').set({ base_currency: null }).execute();
+    const id = await createExpense({ gross_amount: 12400, vat_amount: 2400 });
+    const before = await snapshot();
+    const preview = await http()
+      .post(`/api/expenses/${id}/tax-preview`)
+      .set(auth)
+      .send({})
+      .expect(200);
+    expect(preview.body.base_currency).toBe('EUR');
+    expect(preview.body.measured_basis.base_currency).toBeNull();
+    const org = await http().get('/api/organization').set(auth).expect(200);
+    expect(org.body.effective_base_currency).toBe('EUR');
+    expectNoWrites(before, await snapshot());
+  });
 
   it('projects a domestic purchase from the saved facts and writes nothing', async () => {
     const supplierId = await entity({
@@ -474,6 +510,10 @@ describe('Saved-document tax preview (packet 09a) E2E', () => {
       .send({});
     expect(posted.status).toBe(409);
     expect(posted.body.message).toMatch(/draft or pending/);
+    expect(posted.body).toMatchObject({
+      code: 'tax_preview_status_unsupported',
+      retryable: false,
+    });
   });
 
   it('exposes the rate the builder used for a foreign-currency document', async () => {
@@ -512,5 +552,100 @@ describe('Saved-document tax preview (packet 09a) E2E', () => {
     expect(res.body.fx).not.toHaveProperty('provisional');
     expect(res.body.provisional).toBe(true);
     expectNoWrites(before, after);
+    const cached = await fxRows();
+    expect(cached.fx_reference_rate.length).toBeGreaterThan(0);
+    await http()
+      .post(`/api/expenses/${expenseId}/tax-preview`)
+      .set(auth)
+      .send({})
+      .expect(200);
+    expectOnlyFxAdditions(cached, await fxRows());
+    expectNoWrites(before, await snapshot(true));
+  });
+
+  it('shows bank-settlement valuation without claiming the line or changing operational tables', async () => {
+    const supplierId = await entity({
+      role: 'supplier',
+      country: 'DK',
+      tax_status: 'taxable_business',
+      goods_vs_services: 'services',
+      name: 'Next House Copenhagen',
+    });
+    const account = await db
+      .selectFrom('account')
+      .select('id')
+      .where('code', '=', 'BANK_EUR')
+      .executeTakeFirstOrThrow();
+    const statement = await db
+      .insertInto('bank_statement')
+      .values({
+        account_id: account.id,
+        start_date: '2026-06-19',
+        end_date: '2026-06-19',
+        uploaded_at: 1,
+        file_path: null,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const bank = await db
+      .insertInto('bank_transaction')
+      .values({
+        statement_id: statement.id,
+        account_id: account.id,
+        transaction_date: '2026-06-19',
+        description: 'Synthetic hotel settlement',
+        amount: -811,
+        currency: 'EUR',
+        source_currency: 'DKK',
+        source_amount: 6000,
+        fx_rate: 0.1338333,
+        fx_rate_decimals: 7,
+        conversion_fee: 8,
+        counterparty_iban: null,
+        counterparty_descriptor: 'NEXT HOUSE COPENHAGEN',
+        reference: null,
+        status: 'open',
+        created_at: 1,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const expenseId = await createExpense({
+      supplier_id: supplierId,
+      category: 'travel',
+      gross_amount: 6000,
+      vat_amount: 1200,
+      currency: 'DKK',
+      tax_point_date: '2026-06-19',
+      service_place_rule: 'immovable_property',
+      place_of_supply_country: 'DK',
+    });
+    const before = await snapshot(true);
+    const cache = await fxRows();
+    const res = await http()
+      .post(`/api/expenses/${expenseId}/tax-preview`)
+      .set(auth)
+      .send({})
+      .expect(200);
+    expect(res.body.bank_settlement).toEqual({
+      bank_transaction_id: bank.id,
+      statement_id: statement.id,
+      claimed: false,
+    });
+    expect(res.body.fx.source).toBe('bank_statement');
+    expect(res.body.lines).toHaveLength(2);
+    for (const line of res.body.lines) {
+      expect(line).toMatchObject({
+        amount: 6000,
+        base_amount: 803,
+        currency: 'DKK',
+        vat_code: null,
+      });
+    }
+    balanced(res.body.lines);
+    expectNoWrites(before, await snapshot(true));
+    expectOnlyFxAdditions(cache, await fxRows());
+    expect(
+      await db.selectFrom('bank_settlement_usage').selectAll().execute(),
+    ).toEqual([]);
   });
 });

@@ -47,7 +47,7 @@ export const getAccount = (code: string) =>
 // ── VAT codes (plugin-owned, dated) ────────────────────────────────────────
 
 export type VatCodeDirection = 'output' | 'input' | 'reverse_charge' | 'none';
-export type VatCodeLifecycle = 'current' | 'legacy';
+export type VatCodeLifecycle = 'current' | 'recognized' | 'legacy';
 export type VatRateBasis = 'dated' | 'static';
 export type VatCodeOwner = 'plugin' | 'kernel';
 
@@ -83,6 +83,7 @@ export interface VatDirectoryPluginInfo {
   statutory: boolean;
   note: string | null;
   capabilities: { oss: boolean; limitations: string[] };
+  rateHistory?: { from: string; through: string };
 }
 
 export interface VatCodesResponse {
