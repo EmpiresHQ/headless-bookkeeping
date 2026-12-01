@@ -204,3 +204,69 @@ describe('create flows', () => {
     expect(vi.mocked(createExpense).mock.calls[2][0]).toEqual(first[0]);
   });
 });
+
+describe('manual document currency', () => {
+  it.each(['expense', 'invoice'] as const)(
+    'creates a %s in the explicitly selected currency',
+    async (kind) => {
+      seed();
+      vi.mocked(createExpense).mockResolvedValue({ id: 64 } as never);
+      vi.mocked(createInvoice).mockResolvedValue({ id: 65 } as never);
+      mount(
+        kind === 'expense' ? (
+          <NewExpenseSheet open onOpenChange={() => undefined} />
+        ) : (
+          <NewInvoiceSheet open onOpenChange={() => undefined} />
+        ),
+      );
+      if (kind === 'expense') {
+        await screen.findByText('Fuel');
+        fireEvent.change(screen.getByLabelText('Category'), {
+          target: { value: 'fuel' },
+        });
+      } else {
+        fireEvent.change(screen.getByLabelText('Invoice number'), {
+          target: { value: 'USD-001' },
+        });
+      }
+      fireEvent.change(screen.getByLabelText('Currency'), {
+        target: { value: 'usd' },
+      });
+      fireEvent.change(screen.getByLabelText('Gross (USD)'), {
+        target: { value: '100.00' },
+      });
+      fireEvent.change(screen.getByLabelText('VAT (USD)'), {
+        target: { value: '0.00' },
+      });
+      fireEvent.change(screen.getByLabelText('Tax point date'), {
+        target: { value: '2026-11-20' },
+      });
+      const submit = await screen.findByRole('button', {
+        name:
+          kind === 'expense'
+            ? 'Create expense · −100.00 USD'
+            : 'Create invoice · +100.00 USD',
+      });
+      await waitFor(() => expect(submit).toBeEnabled());
+      fireEvent.click(submit);
+      await waitFor(() => {
+        const facts = expect.objectContaining({
+          currency: 'USD',
+          gross_amount: 10000,
+          vat_amount: 0,
+        });
+        if (kind === 'expense')
+          expect(createExpense).toHaveBeenLastCalledWith(
+            facts,
+            expect.any(String),
+          );
+        else expect(createInvoice).toHaveBeenLastCalledWith(facts);
+      });
+      expect(
+        await screen.findByText(
+          kind === 'expense' ? 'EXP DETAIL' : 'INV DETAIL',
+        ),
+      ).toBeInTheDocument();
+    },
+  );
+});

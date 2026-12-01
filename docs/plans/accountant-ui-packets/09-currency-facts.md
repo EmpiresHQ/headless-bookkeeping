@@ -7,3 +7,5 @@ Reuse existing draft-edit currency control/validation behavior: manual creation 
 Classification already allows currency editing: keep extracted values and typed edits. Do not silently change a present non-EUR code. Empty extracted currency must require a visible choice (no client fallback to EUR when the supplied value is blank). Existing server extraction defaults may still have supplied EUR; do not claim this packet changes extraction provenance.
 
 Audit amount labels and results touched by09 work: CorrectSheet, ClassifyInvoiceSheet result, ApprovalScreen and credit notes should show their record currency via existing money formatter. No unrelated ledger/FX or backend currency-schema rewrite. Focused affected tests/build/lint, no commit/push; stop.
+
+Coordinator completed the manual-create portion ahead of09c: visible currency input, normalized payload/validation/error mapping, unsaved baseline, currency-aware labels/buttons/receipts, foreign expense/invoice tests. Preserve this when removing autoVAT. Remaining scope here is classification empty currency and other document-currency labels after09c.
