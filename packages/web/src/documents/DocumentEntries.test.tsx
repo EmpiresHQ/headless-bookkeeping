@@ -322,7 +322,7 @@ describe('DocumentEntries — draft/pending projection', () => {
     rerender({ version: ['v1', 12345] });
     expect(
       await screen.findByText(
-        'Saved facts were reloaded — preview the entries again.',
+        'Saved facts changed or were reloaded — preview the entries again.',
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText('projected')).toBeNull();
@@ -674,6 +674,35 @@ describe('DocumentEntries — draft/pending projection', () => {
     ).toHaveAttribute('href', '/settings/entities/7');
   });
 
+  it('routes a sale VAT amount refusal to the draft editor', async () => {
+    vi.mocked(previewTaxEntries).mockRejectedValue(
+      new HttpError(
+        422,
+        'VAT amount does not match the recorded sale facts',
+        null,
+        {
+          code: 'sale_vat_amount_mismatch',
+          missingFacts: [
+            'vat_amount=100 (expected 240 for the supply on 2026-11-28)',
+          ],
+          howToResolve: null,
+          reason: null,
+          retryable: null,
+        },
+      ),
+    );
+    const onEditFacts = vi.fn();
+    renderEntries({ type: 'sales_invoice', onEditFacts });
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Preview entries' }),
+    );
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Edit draft facts' }),
+    );
+    expect(onEditFacts).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('link', { name: /counterpart/ })).toBeNull();
+  });
+
   it('reloads the document on a typed 409 and says nothing stale is shown', async () => {
     const onStale = vi.fn();
     vi.mocked(previewTaxEntries).mockRejectedValue(
@@ -685,17 +714,21 @@ describe('DocumentEntries — draft/pending projection', () => {
         retryable: true,
       }),
     );
-    renderEntries({ onStale });
+    const view = renderEntries({ onStale });
     await userEvent.click(
       screen.getByRole('button', { name: 'Preview entries' }),
     );
     expect(
-      await screen.findByText(
-        'The saved facts changed while projecting — reloaded for you',
-      ),
+      await screen.findByText('The saved facts changed while projecting'),
     ).toBeInTheDocument();
     expect(onStale).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('projected')).toBeNull();
+    view.rerender({ version: ['refreshed'] });
+    expect(
+      screen.getByText(
+        'Saved facts changed or were reloaded — preview the entries again.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('offers a human next step for a 409 when nothing can be reloaded', async () => {
@@ -715,9 +748,7 @@ describe('DocumentEntries — draft/pending projection', () => {
       screen.getByRole('button', { name: 'Preview entries' }),
     );
     expect(
-      await screen.findByText(
-        'The saved facts changed while projecting — reloaded for you',
-      ),
+      await screen.findByText('The saved facts changed while projecting'),
     ).toBeInTheDocument();
     expect(screen.getByText(/Trying again is possible/)).toBeInTheDocument();
     expect(screen.queryByText('projected')).toBeNull();

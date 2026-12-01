@@ -282,6 +282,7 @@ function PreviewPanel({
           problem.code !== null &&
           STALE_CODES.has(problem.code)
         ) {
+          setReloaded(true);
           onStale?.();
         }
       })
@@ -315,7 +316,7 @@ function PreviewPanel({
 
       {reloaded && current === null && (
         <p role="status" className="text-[11.5px] text-ink-2">
-          Saved facts were reloaded — preview the entries again.
+          Saved facts changed or were reloaded — preview the entries again.
         </p>
       )}
 
@@ -476,7 +477,8 @@ function ProjectionFailure({
       (f.startsWith('expense.') && !f.startsWith('expense.eu_vat_facts')) ||
       f.startsWith('sales_invoice.') ||
       f.startsWith('service_place_rule=') ||
-      f.startsWith('place_of_supply_country'),
+      f.startsWith('place_of_supply_country') ||
+      f.startsWith('vat_amount='),
   );
   const needsEntity = facts.some(
     (f) =>
@@ -490,7 +492,7 @@ function ProjectionFailure({
     <div role="alert" className="space-y-1.5 rounded-lg bg-warn-bg px-3 py-2.5">
       <p className="text-[12.5px] font-semibold text-warn">
         {moved
-          ? 'The saved facts changed while projecting — reloaded for you'
+          ? 'The saved facts changed while projecting'
           : unsupported
             ? 'This document can no longer be projected'
             : humanMessage(failure.message)}
