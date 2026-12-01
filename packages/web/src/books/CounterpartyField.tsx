@@ -675,7 +675,7 @@ function CreateForm({
         document.body,
       )}
       <p className="text-[13px] font-semibold">
-        {`New ${w.one} — added to Entities as a ${w.one}`}
+        {`New ${w.one} — added to Counterparties as a ${w.one}`}
       </p>
       {error !== null && <p className="text-xs text-err">{error}</p>}
       <Field label="Name" required error={fieldError('name')}>
