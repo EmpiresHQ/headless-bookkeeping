@@ -241,7 +241,7 @@ describe('TriageDocScreen', () => {
     expect(details).not.toHaveAttribute('open');
     expect(details).toHaveTextContent('AI confidence 0.41 below threshold 0.8');
     // Persisted intake facts.
-    expect(await screen.findByText('−48.20 €')).toBeInTheDocument();
+    expect(await screen.findByText('48.20 €')).toBeInTheDocument();
     expect(screen.getByText('01.07.2026')).toBeInTheDocument();
     expect(screen.getByText('OCR text')).toBeInTheDocument();
   });

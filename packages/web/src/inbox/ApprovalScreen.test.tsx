@@ -201,12 +201,27 @@ describe('ApprovalScreen', () => {
     ).toBeInTheDocument();
   });
 
-  it('renders the facts KV — VAT with implied rate, absolute date, confidence, invoice number', async () => {
+  it('renders the facts KV — recorded VAT amount, absolute date, confidence, invoice number', async () => {
     renderAt('/inbox/approval/7');
-    expect(await screen.findByText('16.05 € (22%)')).toBeInTheDocument();
+    expect(await screen.findByText('16.05 €')).toBeInTheDocument();
     expect(screen.getByText('03.07.2026')).toBeInTheDocument();
     expect(screen.getByText('0.94')).toBeInTheDocument();
     expect(screen.getByText('A-183')).toBeInTheDocument();
+  });
+
+  it('shows foreign expense facts and approval amount in their recorded currency', async () => {
+    const expense = await api.getExpense(214);
+    vi.mocked(api.getExpense).mockResolvedValue({
+      ...expense,
+      currency: 'USD',
+    });
+    renderAt('/inbox/approval/7');
+    expect(await screen.findByText('−89.00 USD')).toBeInTheDocument();
+    expect(screen.getByText('16.05 USD')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Approve · −89.00 USD' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/16.05.*%/)).toBeNull();
   });
 
   it('shows the document row when the expense has a linked document', async () => {

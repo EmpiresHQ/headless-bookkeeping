@@ -402,6 +402,7 @@ export function InvoiceScreen() {
 
       {correctSheet.epoch > 0 && (
         <CorrectSheet
+          currency={inv.currency}
           key={`${inv.id}-${correctSheet.epoch}`}
           open={correctSheet.isOpen}
           onOpenChange={(o) => !o && correctSheet.close()}

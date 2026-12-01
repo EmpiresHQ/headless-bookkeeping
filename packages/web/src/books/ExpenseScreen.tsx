@@ -442,6 +442,7 @@ export function ExpenseScreen() {
 
       {correctSheet.epoch > 0 && (
         <CorrectSheet
+          currency={detail.currency}
           key={`${detail.id}-${correctSheet.epoch}`}
           open={correctSheet.isOpen}
           onOpenChange={(o) => !o && correctSheet.close()}

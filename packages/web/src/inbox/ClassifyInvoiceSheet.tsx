@@ -10,7 +10,7 @@ import {
   amountError,
   centsToEuroInput,
   eurosToCents,
-  signedEuros,
+  signedMoney,
   vatFromGross,
 } from '../lib/money';
 import { errorMessage, usePendingOperation } from '../lib/pendingOperation';
@@ -432,7 +432,7 @@ export function ClassifyInvoiceSheet({
           onClick={submit}
         >
           {grossCents !== null && grossCents > 0
-            ? `Record invoice · ${signedEuros(grossCents)}`
+            ? `Record invoice · ${signedMoney(grossCents, currency)}`
             : 'Record invoice'}
         </Button>
         <BlockedReason reason={blocker} />
