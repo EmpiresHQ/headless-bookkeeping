@@ -10,3 +10,5 @@ Only implementation worktree. Read ADR0044 and Fable audit `/tmp/hbk-client-tax-
 Focused bank tests/build/lint and desktop/mobile sheet inspection. No commit/push; report changes and stop.
 
 Coordinator completed the PrepaymentSheet portion: no browser VAT arithmetic, explicit currently available treatment choice, no default first code, no hardcoded Estonian invoice deadline, currency-correct disposition captions. TxScreen/return-history33 tests and typecheck/lint passed. Remaining09d is TxCreateExpense explicit VAT/evidence and whole-line zero-VAT fee confirmation; preserve separate evidenced conversion-fee behavior.
+
+Coordinator completed remaining09d: bank expense VAT starts blank and requires explicit amount, receipt-policy fiction removed, whole-line fee requires explicit zero-VAT confirmation. Existing chain freezing/retries preserved and receipts use transaction currency. Bank+completion-history172 tests passed. Browser blank-VAT/confirmation checks passed1440/390/320; route layout passed1440/768/390/320.

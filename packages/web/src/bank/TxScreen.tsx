@@ -407,7 +407,7 @@ function TxScreenFor({
       bankTransactionId: txId,
       category: feeCategory.key,
       grossCents: Math.abs(tx.amount),
-      vatCents: 0, // financial services — no input VAT
+      vatCents: 0, // Explicitly confirmed document VAT in OtherSheet.
       currency: tx.currency,
       taxPointDate: tx.transaction_date,
       supplierId: null,
@@ -419,7 +419,7 @@ function TxScreenFor({
       onSuccess: (r) => {
         setOtherOpen(false);
         if (r.outcome === 'matched') {
-          toastOk(`Bank fee recorded · ${fmtCents(amount)} €`);
+          toastOk(`Bank fee recorded · ${fmtCents(amount)} ${tx.currency}`);
         } else {
           toastOk(`Bank fee held for approval: ${r.reason}`);
         }

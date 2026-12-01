@@ -148,6 +148,9 @@ const stored = (): Stored =>
   JSON.parse(sessionStorage.getItem(RESULT_LOG_KEY) ?? '{"entries":[]}');
 
 async function submitCreate() {
+  fireEvent.change(await screen.findByLabelText('VAT (EUR)'), {
+    target: { value: '3.35' },
+  });
   await screen.findByText('Meals');
   fireEvent.change(screen.getByLabelText('Category'), {
     target: { value: 'meals' },

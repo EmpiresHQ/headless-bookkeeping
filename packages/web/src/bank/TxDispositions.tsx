@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   fmtCents,
   type AdvanceTaxInput,
@@ -65,6 +65,10 @@ export function OtherSheet({
   onFee: () => void;
   onPrepayment: () => void;
 }) {
+  const [confirmFee, setConfirmFee] = useState(false);
+  useEffect(() => {
+    if (!open) setConfirmFee(false);
+  }, [open]);
   const options: { label: string; sub: string; onPick: () => void }[] = [];
   // A converted settlement line with an EXPLICITLY EVIDENCED conversion fee
   // (issue #403): the bank's own stated fee — bookable ALONE, after the
@@ -85,8 +89,8 @@ export function OtherSheet({
     if (feeAvailable && evidencedFee === null) {
       options.push({
         label: 'Bank fee',
-        sub: `Bank-fee expense, VAT 0 · ${fmtCents(tx.amount)} ${currencyMark(tx.currency)}`,
-        onPick: onFee,
+        sub: `Confirm document VAT · ${fmtCents(tx.amount)} ${currencyMark(tx.currency)}`,
+        onPick: () => setConfirmFee(true),
       });
     }
   }
@@ -114,36 +118,57 @@ export function OtherSheet({
       title="Other actions"
       busy={busy}
     >
-      <div className="px-4 pb-4">
-        <div className="overflow-hidden rounded-2xl bg-surface">
-          {options.map((o) => (
-            <button
-              key={o.label}
-              type="button"
-              disabled={busy}
-              onClick={o.onPick}
-              className="flex w-full items-center gap-3 border-b border-line px-3.5 py-3 text-left last:border-b-0 disabled:opacity-50"
-            >
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-[14.5px] font-semibold">
-                  {o.label}
-                </div>
-                <div className="truncate text-[12.5px] text-ink-2">{o.sub}</div>
-              </div>
-              <span aria-hidden className="flex-none text-base text-chevron">
-                ›
-              </span>
-            </button>
-          ))}
-          {options.length === 0 && (
-            <p className="px-3.5 py-3 text-[13px] text-ink-2">
-              {hasMatches
-                ? 'Nothing else applies — this line already has matches.'
-                : 'Nothing else applies to this line.'}
-            </p>
-          )}
+      {confirmFee ? (
+        <div className="space-y-4 px-4 pb-4">
+          <p className="text-sm text-ink-2">
+            Confirm that the bank document records zero VAT for this fee. For a
+            fee with VAT or other facts, use Create expense from line.
+          </p>
+          <Button className="min-h-[44px] w-full" busy={busy} onClick={onFee}>
+            Confirm zero VAT and record fee
+          </Button>
+          <Button
+            className="min-h-[44px] w-full"
+            disabled={busy}
+            onClick={() => setConfirmFee(false)}
+          >
+            Back to other actions
+          </Button>
         </div>
-      </div>
+      ) : (
+        <div className="px-4 pb-4">
+          <div className="overflow-hidden rounded-2xl bg-surface">
+            {options.map((o) => (
+              <button
+                key={o.label}
+                type="button"
+                disabled={busy}
+                onClick={o.onPick}
+                className="flex w-full items-center gap-3 border-b border-line px-3.5 py-3 text-left last:border-b-0 disabled:opacity-50"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[14.5px] font-semibold">
+                    {o.label}
+                  </div>
+                  <div className="truncate text-[12.5px] text-ink-2">
+                    {o.sub}
+                  </div>
+                </div>
+                <span aria-hidden className="flex-none text-base text-chevron">
+                  ›
+                </span>
+              </button>
+            ))}
+            {options.length === 0 && (
+              <p className="px-3.5 py-3 text-[13px] text-ink-2">
+                {hasMatches
+                  ? 'Nothing else applies — this line already has matches.'
+                  : 'Nothing else applies to this line.'}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
     </Sheet>
   );
 }

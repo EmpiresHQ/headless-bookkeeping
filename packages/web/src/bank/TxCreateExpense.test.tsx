@@ -93,10 +93,10 @@ describe('TxCreateExpense', () => {
     });
   });
 
-  it('prefills VAT at 22% of gross and states the outcome on the button', async () => {
+  it('requires explicit VAT and states the outcome on the button', async () => {
     renderForm();
-    // 18.60 gross → 3.35 VAT.
-    expect(await screen.findByLabelText('VAT (EUR)')).toHaveValue('3.35');
+    // A bank amount does not establish document VAT.
+    expect(await screen.findByLabelText('VAT (EUR)')).toHaveValue('');
     expect(screen.getByText('27.06.2026 · from the line')).toBeInTheDocument();
     // No category chosen yet (#265): once the lists are usable the button
     // is live, and a click names the missing category instead of nothing.
@@ -117,6 +117,9 @@ describe('TxCreateExpense', () => {
     await screen.findByText('Meals');
     fireEvent.change(screen.getByLabelText('Category'), {
       target: { value: 'meals' },
+    });
+    fireEvent.change(screen.getByLabelText('VAT (EUR)'), {
+      target: { value: '3.35' },
     });
     const vat = screen.getByLabelText('VAT (EUR)');
     fireEvent.change(vat, { target: { value: '18.61' } });
@@ -147,6 +150,9 @@ describe('TxCreateExpense', () => {
     fireEvent.change(screen.getByLabelText('Category'), {
       target: { value: 'meals' },
     });
+    fireEvent.change(screen.getByLabelText('VAT (EUR)'), {
+      target: { value: '3.35' },
+    });
     fireEvent.click(
       screen.getByRole('button', { name: 'Create & match · −18.60 €' }),
     );
@@ -163,11 +169,23 @@ describe('TxCreateExpense', () => {
     expect(api.postExpense).not.toHaveBeenCalled();
   });
 
-  it('forces VAT to 0 when "No receipt" is chosen', async () => {
+  it('keeps VAT explicit when no document is attached', async () => {
     renderForm();
-    fireEvent.click(await screen.findByText('No receipt'));
-    expect(screen.getByLabelText('VAT (EUR)')).toHaveValue('0.00');
-    expect(screen.getByLabelText('VAT (EUR)')).toBeDisabled();
+    const vat = await screen.findByLabelText('VAT (EUR)');
+    expect(vat).toHaveValue('');
+    expect(vat).toBeEnabled();
+    expect(screen.queryByText('No receipt')).toBeNull();
+    await screen.findByText('Meals');
+    fireEvent.change(screen.getByLabelText('Category'), {
+      target: { value: 'meals' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Create & match · −18.60 €' }),
+    );
+    expect(vat).toHaveAccessibleDescription(
+      'Enter the VAT — 0.00 if there is none',
+    );
+    expect(api.createExpense).not.toHaveBeenCalled();
   });
 
   it('submits the composed flow with the chosen category and VAT', async () => {
@@ -202,7 +220,12 @@ describe('TxCreateExpense', () => {
     fireEvent.change(screen.getByLabelText('Category'), {
       target: { value: 'meals' },
     });
-    fireEvent.click(screen.getByText('No receipt'));
+    fireEvent.change(screen.getByLabelText('VAT (EUR)'), {
+      target: { value: '3.35' },
+    });
+    fireEvent.change(screen.getByLabelText('VAT (EUR)'), {
+      target: { value: '0.00' },
+    });
     fireEvent.click(
       screen.getByRole('button', { name: 'Create & match · −18.60 €' }),
     );
@@ -217,7 +240,7 @@ describe('TxCreateExpense', () => {
       {
         category: 'meals',
         gross_amount: 1860,
-        vat_amount: 0, // no receipt → no deductible input VAT
+        vat_amount: 0, // explicitly entered document VAT
         currency: 'EUR',
         tax_point_date: '2026-06-27',
         supplier_id: null,
@@ -238,6 +261,9 @@ describe('TxCreateExpense', () => {
     await screen.findByText('Meals');
     fireEvent.change(screen.getByLabelText('Category'), {
       target: { value: 'meals' },
+    });
+    fireEvent.change(screen.getByLabelText('VAT (EUR)'), {
+      target: { value: '3.35' },
     });
     fireEvent.click(
       screen.getByRole('button', { name: 'Create & match · −18.60 €' }),
@@ -317,6 +343,9 @@ describe('TxCreateExpense', () => {
     fireEvent.change(screen.getByLabelText('Category'), {
       target: { value: 'meals' },
     });
+    fireEvent.change(screen.getByLabelText('VAT (EUR)'), {
+      target: { value: '3.35' },
+    });
     fireEvent.click(
       screen.getByRole('button', { name: 'Create & match · −18.60 €' }),
     );
@@ -348,6 +377,9 @@ describe('TxCreateExpense', () => {
     fireEvent.change(screen.getByLabelText('Category'), {
       target: { value: 'meals' },
     });
+    fireEvent.change(screen.getByLabelText('VAT (EUR)'), {
+      target: { value: '3.35' },
+    });
     fireEvent.click(
       screen.getByRole('button', { name: 'Create & match · −18.60 €' }),
     );
@@ -370,6 +402,9 @@ describe('TxCreateExpense', () => {
     fireEvent.change(screen.getByLabelText('Category'), {
       target: { value: 'meals' },
     });
+    fireEvent.change(screen.getByLabelText('VAT (EUR)'), {
+      target: { value: '3.35' },
+    });
     fireEvent.click(
       screen.getByRole('button', { name: 'Create & match · −18.60 €' }),
     );
@@ -387,6 +422,9 @@ describe('TxCreateExpense', () => {
     await screen.findByText('Meals');
     fireEvent.change(screen.getByLabelText('Category'), {
       target: { value: 'meals' },
+    });
+    fireEvent.change(screen.getByLabelText('VAT (EUR)'), {
+      target: { value: '3.35' },
     });
     fireEvent.click(
       screen.getByRole('button', { name: 'Create & match · −18.60 €' }),

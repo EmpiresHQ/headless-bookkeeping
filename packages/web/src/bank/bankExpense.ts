@@ -13,6 +13,7 @@ import {
   type FromLineProgress,
 } from '../queries/bank';
 import { txTitle } from './format';
+import { currencyMark } from '../lib/money';
 import { fromLineRecord } from './lineResults';
 
 /** The two bank-line Expense scenarios the module owns. */
@@ -84,7 +85,7 @@ export function useBankExpense(opts: {
         lineTitle: txTitle(tx),
         statementId,
         txId: tx.id,
-        amount: `${fmtCents(tx.amount)} €`,
+        amount: `${fmtCents(tx.amount)} ${currencyMark(tx.currency)}`,
         progress: progress.current,
         ...extra,
       });

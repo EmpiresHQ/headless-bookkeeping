@@ -289,6 +289,10 @@ describe('TxScreen state composition', () => {
       await screen.findByText(/Personal · Bank fee · Prepayment/),
     );
     fireEvent.click(await screen.findByText('Bank fee'));
+    expect(api.createExpense).not.toHaveBeenCalled();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Confirm zero VAT and record fee' }),
+    );
     await waitFor(() =>
       expect(api.createExpense).toHaveBeenCalledWith(
         {
@@ -315,6 +319,10 @@ describe('TxScreen state composition', () => {
       await screen.findByText(/Personal · Bank fee · Prepayment/),
     );
     fireEvent.click(await screen.findByText('Bank fee'));
+    expect(api.createExpense).not.toHaveBeenCalled();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Confirm zero VAT and record fee' }),
+    );
     await waitFor(() => expect(api.createExpense).toHaveBeenCalled());
     await waitFor(() =>
       expect(spy).toHaveBeenCalledWith({ queryKey: bankKeys.statement(3) }),
@@ -387,6 +395,9 @@ describe('TxScreen state composition', () => {
     await screen.findByText('Meals');
     fireEvent.change(screen.getByLabelText('Category'), {
       target: { value: 'meals' },
+    });
+    fireEvent.change(screen.getByLabelText('VAT (EUR)'), {
+      target: { value: '3.35' },
     });
     fireEvent.click(
       screen.getByRole('button', { name: 'Create & match · −18.60 €' }),
