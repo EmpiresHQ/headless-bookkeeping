@@ -7,3 +7,12 @@ Scope: books/create.tsx useMoneyPair; CreditNoteCreateScreen; bank/TxCreateExpen
 For sales without an issued document, user enters saved accounting facts and later explicit backend preview validates/holds; do not promise backend-generated invoice tax where API doesn't support it. Explain VAT field in ordinary accounting language, not implementation details. Existing UI tests that depend on auto22 should be updated to explicitly fill the document VAT and still prove their original workflow; never delete meaningful safeguards to pass.
 
 Retire unused STANDARD_VAT_RATE_PCT/vatFromGross browser helpers if no real consumers remain; audit all web source for hardcoded rates, automatic deduction defaults, membership lists and derived-rate displays. Backend calculation unchanged. Focused affected tests, full web suite/build/lint after coordinator integration; no commit/push; stop.
+
+
+Coordinator review / sequencing: this packet covers manual/create, credit note and OCR classification first. Bank-specific changes may be delivered separately as09d to keep each review small; do not mark09c globally complete while consumers remain. Full Fable audit: `/tmp/hbk-client-tax-audit.md`.
+
+OCR zero has no confidence/provenance distinction in current TriageResult (required integer). Keep nonzero extracted VAT as prefill. For extracted zero, require an explicit operator confirmation that the document VAT is zero, or an explicit VAT field edit; do not pretend schema can distinguish missing from zero. Confirmation is part of unsaved input state and validation; late prefill must not overwrite edits. Do not widen the extraction pipeline in this packet. Label all extracted amounts as reviewable suggestions, not certified facts. Test that changing gross preserves extracted VAT (including a nonstandard amount) and that unconfirmed extracted zero cannot be submitted.
+
+Credit note date is mandatory: remove fallback to original document tax date. Keep credit cap and original-document selection. Show document currency consistently in credit-note/amount inputs and receipts; never infer VAT proportionally from the original.
+
+Required regression: pristine form closes cleanly; typing then restoring blank restores pristine baseline; explicit VAT field errors; server field-error mapping; create idempotency; preserved duplicate consent and OCR counterparties. Update workflow tests to enter explicit VAT without weakening their actual assertions.
