@@ -34,6 +34,7 @@ import { toastErr, toastOk } from '../ui/toast';
 import { statusChip } from './chips';
 import { CorrectSheet } from './CorrectSheet';
 import { ExpenseEditSheet } from './EditDraftSheet';
+import { TaxFactsSheet } from './TaxFactsSheet';
 import { AttachDocumentSheet } from './AttachDocumentSheet';
 import { PendingApproval } from './PendingApproval';
 import { usePosting } from './posting';
@@ -102,6 +103,7 @@ export function ExpenseScreen() {
   // Return target once a correction removed "Correct…" (issue #268).
   const correctedRef = useRef<HTMLParagraphElement>(null);
   const editSheet = useSheet();
+  const taxSheet = useSheet();
   const attachSheet = useSheet();
   const op = usePendingOperation('Expense');
   const posting = usePosting(op);
@@ -269,6 +271,16 @@ export function ExpenseScreen() {
                 </div>
               </>
             )}
+            {(detail.status === 'draft' || detail.status === 'pending') && (
+              <Button
+                variant="secondary"
+                className="w-full"
+                disabled={busy}
+                onClick={() => taxSheet.open()}
+              >
+                Tax facts…
+              </Button>
+            )}
             {detail.status === 'pending' && (
               <PendingApproval
                 objectType="expense"
@@ -418,6 +430,14 @@ export function ExpenseScreen() {
       {/* Same keep-mounted lifecycle as CorrectSheet: a save refetches the
        *  object while the sheet closes; the epoch key gives every open a
        *  fresh form prefilled from the current facts. */}
+      {taxSheet.epoch > 0 && (
+        <TaxFactsSheet
+          key={`tax-${detail.id}-${taxSheet.epoch}`}
+          detail={detail}
+          open={taxSheet.isOpen}
+          onOpenChange={(open) => !open && taxSheet.close()}
+        />
+      )}
       {editSheet.epoch > 0 && (
         <ExpenseEditSheet
           key={`edit-${detail.id}-${editSheet.epoch}`}

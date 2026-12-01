@@ -1,3 +1,4 @@
+import type { EuVatFacts } from './books/taxFacts';
 import {
   apiFetch,
   apiFetchRaw,
@@ -263,6 +264,7 @@ export const getCategories = () =>
  * voucher_id stays off the typed surface (ADR-0001/ADR-0030).
  */
 export interface ExpenseDetail {
+  eu_vat_facts?: EuVatFacts | null;
   id: number;
   document_id: number | null;
   supplier_id: number | null;
@@ -634,6 +636,7 @@ export const createInvoice = (input: CreateInvoiceInput) =>
 /** PATCH /api/expenses/:id — the server's closed editable-field set. Amounts
  *  are integer cents; provenance (document_id, AI facts) is not editable. */
 export interface ExpenseDraftPatch {
+  eu_vat_facts?: EuVatFacts | null;
   category?: string;
   supplier_id?: number | null;
   gross_amount?: number;

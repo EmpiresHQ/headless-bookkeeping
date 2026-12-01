@@ -45,10 +45,13 @@ export function navIsActive(to: string, pathname: string): boolean {
   // A settings SUB-page belongs to its own nav entry: the plain Settings row
   // must not light up alongside it (and vice versa).
   if (to === '/settings') {
-    return !NAV_ITEMS.some(
-      (item) =>
-        item.to !== '/settings' &&
-        (pathname === item.to || pathname.startsWith(`${item.to}/`)),
+    return (
+      pathname.startsWith('/settings') &&
+      !NAV_ITEMS.some(
+        (item) =>
+          item.to !== '/settings' &&
+          (pathname === item.to || pathname.startsWith(`${item.to}/`)),
+      )
     );
   }
   return pathname === to || pathname.startsWith(`${to}/`);
