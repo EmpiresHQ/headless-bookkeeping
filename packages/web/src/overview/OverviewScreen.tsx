@@ -207,7 +207,9 @@ function QueueRow({
         <span className="block text-[13.5px] font-medium">{title}</span>
         <span className="mt-0.5 block text-[11.5px] text-ink-2">{hint}</span>
       </span>
-      <span className="text-[11.5px] font-semibold tabular-nums text-ink-2">
+      <span
+        className={`text-[12px] font-semibold tabular-nums ${count > 0 ? 'rounded-md bg-tint px-2 py-1 text-accent' : 'text-ink-2'}`}
+      >
         {count === 0 ? 'None' : count}
       </span>
       {count > 0 && (
@@ -260,9 +262,6 @@ export function OverviewScreen() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3 pb-0.5">
-          <Link to="/inbox" className={QUIET_LINK}>
-            Inbox
-          </Link>
           <Button onClick={() => uploadSheet.open()}>Upload document</Button>
           <LinkButton to="/documents" variant="secondary">
             Documents
@@ -295,14 +294,14 @@ export function OverviewScreen() {
             <QueueRow
               to="/documents?type=acquisitions&status=draft"
               title="Draft expenses"
-              hint="Expense details still incomplete"
+              hint="Ready to review or complete"
               count={draftExpenses}
               query={expensesQ}
             />
             <QueueRow
               to="/documents?type=sales&status=draft"
               title="Draft sales invoices"
-              hint="Invoices not yet issued"
+              hint="Not yet submitted for posting"
               count={draftInvoices}
               query={invoicesQ}
             />
@@ -392,28 +391,6 @@ export function OverviewScreen() {
           onOpenChange={(open) => !open && uploadSheet.close()}
         />
       )}
-      <nav aria-label="Working areas" className={`${CARD} mt-4`}>
-        <CardHead title="Go to" />
-        <div className="grid grid-cols-1 gap-1 p-2 sm:grid-cols-2 lg:grid-cols-4">
-          {[
-            { to: '/bank', label: 'Bank' },
-            { to: '/reports', label: 'Reports' },
-            { to: '/settings/entities', label: 'Counterparties' },
-            { to: '/documents', label: 'Documents' },
-          ].map((link) => (
-            <Link
-              key={link.to}
-              to={link.to}
-              className="flex min-h-11 items-center justify-between gap-2 rounded-md px-2 text-[13px] font-medium text-accent hover:bg-fill"
-            >
-              {link.label}
-              <span aria-hidden className="text-chevron">
-                ›
-              </span>
-            </Link>
-          ))}
-        </div>
-      </nav>
     </div>
   );
 }

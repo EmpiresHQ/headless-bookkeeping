@@ -334,21 +334,13 @@ describe('OverviewScreen', () => {
   it('reaches only existing working screens', async () => {
     mount();
     await screen.findByRole('heading', { name: 'Overview' });
-    const nav = screen.getByRole('navigation', { name: 'Working areas' });
-    expect(within(nav).getByRole('link', { name: /Bank/ })).toHaveAttribute(
-      'href',
-      '/bank',
-    );
-    expect(within(nav).getByRole('link', { name: /Reports/ })).toHaveAttribute(
+    expect(
+      screen.getByRole('link', { name: 'All statements' }),
+    ).toHaveAttribute('href', '/bank');
+    expect(screen.getByRole('link', { name: 'All periods' })).toHaveAttribute(
       'href',
       '/reports',
     );
-    expect(
-      within(nav).getByRole('link', { name: /Counterparties/ }),
-    ).toHaveAttribute('href', '/settings/entities');
-    expect(
-      within(nav).getByRole('link', { name: /Documents/ }),
-    ).toHaveAttribute('href', '/documents');
     const banner = screen.getByRole('banner');
     expect(
       within(banner).getByRole('link', { name: 'Documents' }),
