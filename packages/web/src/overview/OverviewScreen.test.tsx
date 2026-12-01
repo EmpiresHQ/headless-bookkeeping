@@ -11,6 +11,8 @@ vi.mock('../api', async (importOriginal) => ({
   getInvoices: vi.fn(),
   getEntities: vi.fn(),
   getOrganization: vi.fn(),
+  listBankStatements: vi.fn(),
+  getReportingPeriods: vi.fn(),
 }));
 
 import * as api from '../api';
@@ -117,6 +119,8 @@ beforeEach(() => {
   vi.mocked(api.getInvoices).mockResolvedValue([]);
   vi.mocked(api.getEntities).mockResolvedValue([]);
   vi.mocked(api.getOrganization).mockResolvedValue(ORG);
+  vi.mocked(api.listBankStatements).mockResolvedValue([]);
+  vi.mocked(api.getReportingPeriods).mockResolvedValue([]);
 });
 
 describe('OverviewScreen', () => {
@@ -167,7 +171,7 @@ describe('OverviewScreen', () => {
     });
     expect(draftExpenses).toHaveAttribute(
       'href',
-      '/books?seg=expenses&status=draft',
+      '/documents?type=acquisitions&status=draft',
     );
     expect(within(draftExpenses).getByText('2')).toBeInTheDocument();
 
@@ -176,7 +180,7 @@ describe('OverviewScreen', () => {
     });
     expect(draftInvoices).toHaveAttribute(
       'href',
-      '/books?seg=invoices&status=draft',
+      '/documents?type=sales&status=draft',
     );
     expect(within(draftInvoices).getByText('1')).toBeInTheDocument();
   });
@@ -186,8 +190,8 @@ describe('OverviewScreen', () => {
     await waitFor(() =>
       expect(api.getPendingApprovals).toHaveBeenCalledTimes(1),
     );
-    await screen.findByRole('heading', { name: 'Needs attention' });
-    const attention = card('Needs attention');
+    await screen.findByRole('heading', { name: 'Intake and approvals' });
+    const attention = card('Intake and approvals');
     expect(
       within(attention).queryByRole('link', { name: /Documents to triage/ }),
     ).toBeNull();
@@ -206,9 +210,11 @@ describe('OverviewScreen', () => {
       await screen.findByText('Documents to triage could not be loaded.'),
     ).toBeInTheDocument();
     expect(screen.getByText('boom')).toBeInTheDocument();
-    const attention = card('Needs attention');
+    const attention = card('Intake and approvals');
     expect(
-      within(attention).getByRole('button', { name: 'Retry' }),
+      within(attention).getByRole('button', {
+        name: /Retry: Documents to triage/,
+      }),
     ).toBeInTheDocument();
     // Not shown as zero / all-clear:
     expect(within(attention).queryByText('None')).toBeNull();
@@ -342,11 +348,11 @@ describe('OverviewScreen', () => {
     ).toHaveAttribute('href', '/settings/entities');
     expect(
       within(nav).getByRole('link', { name: /Documents/ }),
-    ).toHaveAttribute('href', '/books');
+    ).toHaveAttribute('href', '/documents');
     const banner = screen.getByRole('banner');
     expect(
       within(banner).getByRole('link', { name: 'Documents' }),
-    ).toHaveAttribute('href', '/books');
+    ).toHaveAttribute('href', '/documents');
   });
 });
 

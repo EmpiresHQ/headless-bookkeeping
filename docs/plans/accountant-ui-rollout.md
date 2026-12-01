@@ -14,7 +14,7 @@ Each packet is assigned separately; worker stops with changed files and checks. 
 
 - [x] 01 Shell and visual foundation: quiet palette, desktop sidebar, content density, responsive mobile navigation/sheets; preserve routes and guards.
 - [x] 02 Overview: actionable blocks based on real query data, clear error/loading/empty states, links to exact work queues.
-- [ ] 03 Documents register: purchases/sales as document types, compact columns, pagination, search, statuses/reconciliation icon, usable mobile layout; retain intake and credits.
+- [x] 03 Documents register: purchases/sales as document types, compact columns, pagination, search, statuses/reconciliation icon, usable mobile layout; retain intake and credits.
 - [ ] 04 Document workspace: source preview that scrolls, facts/entries/payments/history where supported, draft editing of counterparty/amount/tax/currency/date, immutable posted facts and correction flow. Keep existing API operation guards.
 - [ ] 05 Counterparties: searchable directory and detail, creation/selection from document, OCR prefill only from supplier proposals where valid; preserve unsaved document fields and duplicate handling.
 - [ ] 06 Bank and reports: apply layout to existing working flows; preserve reconciliation, statements, imports and report/period functionality.
@@ -47,3 +47,5 @@ Fable's review: reuse existing `CounterpartyField`, entity screens, source previ
 - Fable preview review saved at `/tmp/hbk-tax-preview-review.md`: use the shared expense projection seam, not advisory `CountryPluginRetrieval.previewExpenseTreatment` (it omits dated/context facts). Preview may populate the reference FX cache but must never write ledger/business objects, approval state, settlement reservations, audit or outbox; state this explicitly. Prefer explicit preview action, not requests per keystroke. Normal posting must revalidate; do not claim a projected response is a rules/policy approval.
 
 - Packet 02: Overview implemented with real shared queries; 9 focused tests and build pass. Coordinator fixed effective/cancelled amounts during review, removed technical UI wording, added five-item mobile navigation and desktop counterparties, and verified screenshots at four widths. Root now opens Overview; mailbox callback routing remains unchanged.
+
+- Packet 03 accepted: unified register, URL-backed search/filter/pagination, preserved browser Back, typed identity and currency-separated totals. Coordinator review corrected early page clamp, cancelled states, mobile reconciliation SVG, 44px source targets and compact mobile rows. 90 focused tests passed; browser source preview isolation and pagination Back passed at 1440/768/390/320; long-name/large-amount stress passed. Overview follow-up adds bank reconciliation and open-period work, queue polling and upload action.

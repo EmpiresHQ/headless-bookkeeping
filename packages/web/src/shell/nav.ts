@@ -17,7 +17,7 @@ export interface NavItem {
 
 export const NAV_ITEMS: NavItem[] = [
   { to: '/overview', label: 'Overview', Icon: LayoutDashboard },
-  { to: '/books', label: 'Documents', Icon: BookOpen },
+  { to: '/documents', label: 'Documents', Icon: BookOpen },
   { to: '/inbox', label: 'Inbox', Icon: Inbox },
   { to: '/bank', label: 'Bank', Icon: Landmark },
   { to: '/reports', label: 'Reports', Icon: BarChart3 },
@@ -28,5 +28,15 @@ export const NAV_ITEMS: NavItem[] = [
 /** Five primary destinations fit a 320px phone. Directories remain reachable
  * through Settings; the document-review queue stays linked from Overview. */
 export const MOBILE_NAV_ITEMS = NAV_ITEMS.filter((item) =>
-  ['/overview', '/books', '/bank', '/reports', '/settings'].includes(item.to),
+  ['/overview', '/documents', '/bank', '/reports', '/settings'].includes(
+    item.to,
+  ),
 );
+
+export function navIsActive(to: string, pathname: string): boolean {
+  if (to === '/documents')
+    return pathname === '/documents' || pathname.startsWith('/books');
+  if (to === '/settings' && pathname.startsWith('/settings/entities'))
+    return false;
+  return pathname === to || pathname.startsWith(`${to}/`);
+}

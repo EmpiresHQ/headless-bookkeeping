@@ -173,7 +173,7 @@ describe('router', () => {
       await screen.findByRole('heading', { name: 'Overview' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('heading', { name: 'Needs attention' }),
+      screen.getByRole('heading', { name: 'Intake and approvals' }),
     ).toBeInTheDocument();
   });
 
@@ -203,12 +203,19 @@ describe('router', () => {
   it.each([
     ['/expenses', 'seg=expenses'],
     ['/invoices', 'seg=invoices'],
-    ['/documents', 'seg=documents'],
     ['/credit-notes', 'seg=credit-notes'],
   ])('redirects legacy %s to /books?%s', (from, expectedSearch) => {
     const router = renderAt(from);
     expect(router.state.location.pathname).toBe('/books');
     expect(router.state.location.search).toContain(expectedSearch);
+  });
+
+  it('mounts the unified register at /documents', async () => {
+    const router = renderAt('/documents');
+    expect(
+      await screen.findByRole('heading', { name: 'Documents' }),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/documents');
   });
 
   it('mounts BooksScreen at /books', async () => {
@@ -403,7 +410,7 @@ describe('unknown address', () => {
       sections.getAllByRole('link').map((a) => a.getAttribute('href')),
     ).toEqual([
       '/overview',
-      '/books',
+      '/documents',
       '/inbox',
       '/bank',
       '/reports',
@@ -412,7 +419,7 @@ describe('unknown address', () => {
     ]);
     fireEvent.click(sections.getByRole('link', { name: 'Documents' }));
     expect(
-      await screen.findByRole('heading', { name: 'Books' }),
+      await screen.findByRole('heading', { name: 'Documents' }),
     ).toBeInTheDocument();
     expect(router.state.historyAction).toBe('PUSH');
     await act(() => router.navigate(-1));

@@ -23,6 +23,11 @@ const OverviewScreen = lazyScreen(() =>
     default: m.OverviewScreen,
   })),
 );
+const DocumentsScreen = lazyScreen(() =>
+  import('../documents/DocumentsScreen').then((m) => ({
+    default: m.DocumentsScreen,
+  })),
+);
 const TriageDocScreen = lazyScreen(() =>
   import('../inbox/TriageDocScreen').then((m) => ({
     default: m.TriageDocScreen,
@@ -143,7 +148,6 @@ const LEGACY_REDIRECTS: Record<string, string> = {
   '/enroll': '/settings/enroll',
   '/expenses': '/books?seg=expenses',
   '/invoices': '/books?seg=invoices',
-  '/documents': '/books?seg=documents',
   '/credit-notes': '/books?seg=credit-notes',
   '/intake': '/inbox?seg=triage',
   '/approvals': '/inbox?seg=approvals',
@@ -183,6 +187,9 @@ export function buildRoutes(): RouteObject[] {
         { path: '/', element: <RootRedirect /> },
         { path: '/inbox', element: <InboxScreen /> },
         { path: '/overview', element: <OverviewScreen /> },
+        // The unified register replaces the old /documents redirect; the
+        // source archive stays at /books?seg=documents.
+        { path: '/documents', element: <DocumentsScreen /> },
         { path: '/inbox/doc/:id', element: <TriageDocScreen /> },
         { path: '/inbox/approval/:id', element: <ApprovalScreen /> },
         { path: '/books', element: <BooksScreen /> },

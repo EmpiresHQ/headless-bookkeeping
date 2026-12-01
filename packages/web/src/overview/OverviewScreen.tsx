@@ -1,4 +1,7 @@
 import type { ReactNode } from 'react';
+import { useSheet } from '../lib/useSheet';
+import { UploadDocumentSheet } from '../upload/UploadDocumentSheet';
+import { OverviewWorkStatus } from './OverviewWorkStatus';
 import { Link } from 'react-router-dom';
 import type { Expense, SalesInvoice } from '../api';
 import { statusChip } from '../books/chips';
@@ -159,7 +162,7 @@ function LoadingBlock({ label }: { label: string }) {
 
 function FailureRow({ label, query }: { label: string; query: ReadState }) {
   return (
-    <div className={`${ROW} flex-wrap`}>
+    <div role="alert" className={`${ROW} flex-wrap`}>
       <div className="min-w-0 flex-1">
         <p className="text-[13px] font-semibold text-err">{label}</p>
         {query.error instanceof Error && (
@@ -168,7 +171,11 @@ function FailureRow({ label, query }: { label: string; query: ReadState }) {
           </p>
         )}
       </div>
-      <Button variant="secondary" onClick={() => void query.refetch()}>
+      <Button
+        variant="secondary"
+        aria-label={`Retry: ${label}`}
+        onClick={() => void query.refetch()}
+      >
         Retry
       </Button>
     </div>
@@ -219,8 +226,9 @@ function QueueRow({
 }
 
 export function OverviewScreen() {
-  const triageQ = useNeedsTriage();
-  const approvalsQ = usePendingApprovals();
+  const uploadSheet = useSheet();
+  const triageQ = useNeedsTriage({ poll: true });
+  const approvalsQ = usePendingApprovals({ poll: true });
   const expensesQ = useExpenses();
   const invoicesQ = useInvoices();
   const entitiesQ = useEntities();
@@ -245,15 +253,18 @@ export function OverviewScreen() {
   return (
     <div className="mx-auto max-w-6xl px-4 pb-8 sm:px-5">
       <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3 pb-4 pt-6">
-        <div className="min-w-0">
+        <div className="min-w-0 max-w-full">
           <h1 className="text-[26px] font-semibold leading-tight">Overview</h1>
-          <p className="mt-1 text-[12.5px] text-ink-2">{orgLine}</p>
+          <p className="mt-1 text-[12.5px] text-ink-2 [overflow-wrap:anywhere]">
+            {orgLine}
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-3 pb-0.5">
           <Link to="/inbox" className={QUIET_LINK}>
             Inbox
           </Link>
-          <LinkButton to="/books" variant="secondary">
+          <Button onClick={() => uploadSheet.open()}>Upload document</Button>
+          <LinkButton to="/documents" variant="secondary">
             Documents
           </LinkButton>
         </div>
@@ -262,7 +273,7 @@ export function OverviewScreen() {
       <div className="grid items-start gap-4 md:grid-cols-2">
         <div className="flex flex-col gap-4">
           <section className={CARD}>
-            <CardHead title="Needs attention" />
+            <CardHead title="Intake and approvals" />
             <QueueRow
               to="/inbox?seg=triage"
               title="Documents to triage"
@@ -282,14 +293,14 @@ export function OverviewScreen() {
           <section className={CARD}>
             <CardHead title="Draft documents" hint="Not posted" />
             <QueueRow
-              to="/books?seg=expenses&status=draft"
+              to="/documents?type=acquisitions&status=draft"
               title="Draft expenses"
               hint="Expense details still incomplete"
               count={draftExpenses}
               query={expensesQ}
             />
             <QueueRow
-              to="/books?seg=invoices&status=draft"
+              to="/documents?type=sales&status=draft"
               title="Draft sales invoices"
               hint="Invoices not yet issued"
               count={draftInvoices}
@@ -303,7 +314,7 @@ export function OverviewScreen() {
             title="Recent documents"
             hint="Latest five by tax point date"
             action={
-              <Link to="/books" className={QUIET_LINK}>
+              <Link to="/documents" className={QUIET_LINK}>
                 All documents
               </Link>
             }
@@ -316,7 +327,9 @@ export function OverviewScreen() {
             <Link key={doc.key} to={doc.to} className={LINK_ROW}>
               <span className="min-w-0 flex-1">
                 <span className="block text-[13.5px] font-medium [overflow-wrap:anywhere]">
-                  {counterpartyName(doc, entities)}
+                  {entitiesQ.isPending && doc.counterpartyId !== null
+                    ? 'Loading counterparty…'
+                    : counterpartyName(doc, entities)}
                 </span>
                 <span className="mt-0.5 block text-[11.5px] text-ink-2">
                   {doc.kind === 'expense' ? 'Expense' : 'Invoice'} ·{' '}
@@ -338,7 +351,7 @@ export function OverviewScreen() {
                 Expenses and sales invoices appear here.
               </p>
               <Link
-                to="/books"
+                to="/documents"
                 className="mt-3 inline-flex min-h-11 items-center text-[13px] font-semibold text-accent"
               >
                 Open Documents
@@ -371,6 +384,14 @@ export function OverviewScreen() {
         </section>
       </div>
 
+      <OverviewWorkStatus />
+      {uploadSheet.epoch > 0 && (
+        <UploadDocumentSheet
+          key={`upload-${uploadSheet.epoch}`}
+          open={uploadSheet.isOpen}
+          onOpenChange={(open) => !open && uploadSheet.close()}
+        />
+      )}
       <nav aria-label="Working areas" className={`${CARD} mt-4`}>
         <CardHead title="Go to" />
         <div className="grid grid-cols-1 gap-1 p-2 sm:grid-cols-2 lg:grid-cols-4">
@@ -378,7 +399,7 @@ export function OverviewScreen() {
             { to: '/bank', label: 'Bank' },
             { to: '/reports', label: 'Reports' },
             { to: '/settings/entities', label: 'Counterparties' },
-            { to: '/books', label: 'Documents' },
+            { to: '/documents', label: 'Documents' },
           ].map((link) => (
             <Link
               key={link.to}
