@@ -5,13 +5,11 @@ import {
   manualClassifyInvoice,
   type TriageOutcome,
 } from '../api';
-import { STANDARD_VAT_RATE_PCT } from '../bank/format';
 import {
   amountError,
   centsToEuroInput,
   eurosToCents,
   signedMoney,
-  vatFromGross,
 } from '../lib/money';
 import { errorMessage, usePendingOperation } from '../lib/pendingOperation';
 import { useUnsavedChanges } from '../lib/unsavedChanges';
@@ -51,7 +49,8 @@ const EMPTY_INVOICE = {
   invoiceNumber: '',
   gross: '',
   vat: '',
-  currency: 'EUR',
+  currency: '',
+  zeroVatConfirmed: false,
   date: '',
   vatMarking: '',
 };
@@ -88,7 +87,14 @@ export function ClassifyInvoiceSheet({
   const [gross, setGross] = useState('');
   const [vat, setVat] = useState('');
   const [vatTouched, setVatTouched] = useState(false);
-  const [currency, setCurrency] = useState('EUR');
+  const [zeroVatConfirmed, setZeroVatConfirmed] = useState(false);
+  const [currencyChoice, setCurrencyChoice] = useState<string | null>(null);
+  const currency = currencyChoice ?? '';
+  const currencyOptions: readonly string[] = (
+    CURRENCIES as readonly string[]
+  ).includes(currency)
+    ? CURRENCIES
+    : [...CURRENCIES, currency];
   const [date, setDate] = useState('');
   const [vatMarking, setVatMarking] = useState('');
   const [prefilled, setPrefilled] = useState(false);
@@ -113,15 +119,9 @@ export function ClassifyInvoiceSheet({
         cur === '' ? centsToEuroInput(c.result.gross_amount) : cur,
       );
       setVat((cur) =>
-        cur === '' ? centsToEuroInput(c.result.vat_amount) : cur,
+        !vatTouched && cur === '' ? centsToEuroInput(c.result.vat_amount) : cur,
       );
-      setCurrency((cur) =>
-        cur === 'EUR'
-          ? c.result.currency !== ''
-            ? c.result.currency
-            : 'EUR'
-          : cur,
-      );
+      setCurrencyChoice((cur) => (cur === null ? c.result.currency : cur));
       setDate((cur) => (cur === '' ? c.result.tax_point_date : cur));
       setVatMarking((cur) =>
         cur === '' ? (c.result.document_vat_marking ?? '') : cur,
@@ -134,19 +134,20 @@ export function ClassifyInvoiceSheet({
         invoiceNumber: c.result.supplier_invoice_number ?? '',
         gross: centsToEuroInput(c.result.gross_amount),
         vat: centsToEuroInput(c.result.vat_amount),
-        currency: c.result.currency !== '' ? c.result.currency : 'EUR',
+        currency: c.result.currency,
         date: c.result.tax_point_date,
         vatMarking: c.result.document_vat_marking ?? '',
       });
       setPrefilled(true);
     }
-  }, [reclassifyQ.data, prefilled]);
+  }, [reclassifyQ.data, prefilled, vatTouched]);
 
   // The customer search is a filter. Values are compared as displayed.
   const guard = useUnsavedChanges({
     label: 'Record sales invoice',
     active: open,
     values: {
+      zeroVatConfirmed,
       customerId: customer?.id ?? null,
       invoiceNumber,
       gross,
@@ -158,18 +159,12 @@ export function ClassifyInvoiceSheet({
     baseline: prefillBase,
   });
 
-  const onGrossChange = (v: string) => {
-    setGross(v);
-    if (!vatTouched) {
-      const cents = eurosToCents(v);
-      if (cents !== null && cents > 0) {
-        setVat(centsToEuroInput(vatFromGross(cents, STANDARD_VAT_RATE_PCT)));
-      }
-    }
-  };
+  const onGrossChange = (value: string) => setGross(value);
 
   const grossCents = eurosToCents(gross);
   const vatCents = eurosToCents(vat);
+  const needsZeroConfirmation =
+    vatCents === 0 && !vatTouched && !zeroVatConfirmed;
   // Issue #260: "no customer" is an answer only against a usable list.
   const blocker =
     (customer === null ? lookupBlocker(customersQ, 'customers') : null) ??
@@ -180,6 +175,7 @@ export function ClassifyInvoiceSheet({
   // held (a sales invoice's number, gross > 0, VAT >= 0 — the sales-invoice
   // create contract), now stated at the field instead of a dead button.
   const fieldValues = {
+    vatConfirmation: zeroVatConfirmed || vatTouched,
     customer: customer?.id ?? null,
     number: invoiceNumber,
     gross,
@@ -188,7 +184,7 @@ export function ClassifyInvoiceSheet({
     currency,
     vatMarking,
   };
-  const v = useFormErrors({
+  const v = useFormErrors<keyof typeof fieldValues>({
     values: fieldValues,
     errors: {
       customer: null,
@@ -204,13 +200,19 @@ export function ClassifyInvoiceSheet({
         what: 'VAT',
       }),
       date: date === '' ? 'Pick the date' : null,
-      currency: null,
+      currency: /^[A-Z]{3}$/.test(currency)
+        ? null
+        : 'Choose a 3-letter currency code',
       vatMarking: null,
+      vatConfirmation: needsZeroConfirmation
+        ? 'Confirm that the document states zero VAT, or edit the VAT amount'
+        : null,
     },
     labels: {
+      vatConfirmation: 'Zero VAT confirmation',
       customer: 'Customer',
       number: 'Invoice number',
-      gross: 'Amount (EUR)',
+      gross: `Amount (${currency})`,
       vat: 'VAT',
       date: 'Date',
       currency: 'Currency',
@@ -347,10 +349,14 @@ export function ClassifyInvoiceSheet({
 
         <div className="flex gap-2.5">
           <div className="flex-1">
-            <Field label="Amount (EUR)" required error={v.error('gross')}>
+            <Field
+              label={`Amount (${currency})`}
+              required
+              error={v.error('gross')}
+            >
               <TextInput
                 {...v.bind('gross')}
-                aria-label="Amount (EUR)"
+                aria-label={`Amount (${currency})`}
                 inputMode="decimal"
                 value={gross}
                 onChange={(e) => onGrossChange(e.target.value)}
@@ -382,6 +388,24 @@ export function ClassifyInvoiceSheet({
           </div>
         </div>
 
+        {vatCents === 0 && !vatTouched && (
+          <Field
+            label="Zero VAT confirmation"
+            group
+            error={v.error('vatConfirmation')}
+          >
+            <label className="flex min-h-11 items-center gap-2 text-sm text-ink-2">
+              <input
+                type="checkbox"
+                {...v.bind('vatConfirmation')}
+                checked={zeroVatConfirmed}
+                onChange={(event) => setZeroVatConfirmed(event.target.checked)}
+              />
+              I checked the document: VAT is zero
+            </label>
+          </Field>
+        )}
+
         <div className="flex gap-2.5">
           <div className="flex-1">
             <Field label="Date" required error={v.error('date')}>
@@ -397,10 +421,12 @@ export function ClassifyInvoiceSheet({
             <Field label="Currency" error={v.error('currency')}>
               <SelectInput
                 {...v.bind('currency')}
+                aria-label="Currency"
                 value={currency}
-                onChange={(e) => setCurrency(e.target.value)}
+                onChange={(e) => setCurrencyChoice(e.target.value)}
               >
-                {CURRENCIES.map((c) => (
+                <option value="">Choose currency…</option>
+                {currencyOptions.filter(Boolean).map((c) => (
                   <option key={c} value={c}>
                     {c}
                   </option>

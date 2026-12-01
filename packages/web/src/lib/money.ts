@@ -51,12 +51,6 @@ export function centsToEuroInput(cents: number): string {
   return (cents / 100).toFixed(2);
 }
 
-/** VAT portion inside a VAT-inclusive gross at an integer percent rate:
- *  vat = gross * r / (100 + r). Used to prefill VAT from a bank-line amount. */
-export function vatFromGross(grossCents: number, ratePct: number): number {
-  return Math.round((grossCents * ratePct) / (100 + ratePct));
-}
-
 /** Display mark for a currency: '€' for EUR (the app's existing
  *  convention), the unambiguous ISO code for anything else. Display only —
  *  nothing here converts between currencies. */

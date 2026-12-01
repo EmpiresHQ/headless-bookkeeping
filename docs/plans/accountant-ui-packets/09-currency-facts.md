@@ -9,3 +9,5 @@ Classification already allows currency editing: keep extracted values and typed 
 Audit amount labels and results touched by09 work: CorrectSheet, ClassifyInvoiceSheet result, ApprovalScreen and credit notes should show their record currency via existing money formatter. No unrelated ledger/FX or backend currency-schema rewrite. Focused affected tests/build/lint, no commit/push; stop.
 
 Coordinator completed the manual-create portion ahead of09c: visible currency input, normalized payload/validation/error mapping, unsaved baseline, currency-aware labels/buttons/receipts, foreign expense/invoice tests. Preserve this when removing autoVAT. Remaining scope here is classification empty currency and other document-currency labels after09c.
+
+Coordinator completed remaining currency work alongside09c: classification never defaults missing currency toEUR, preserves nonstandard recorded currencies and deliberate late-prefill choices; credit-note candidates/form/receipts use original currency. Earlier commits covered manual-create, correction, approval and OCR fact labels. Packet09f complete.
