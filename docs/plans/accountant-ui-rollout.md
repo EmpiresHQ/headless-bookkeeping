@@ -1,6 +1,6 @@
 # Accountant UI rollout
 
-Status: active. Branch: `feat/accountant-ui`. Baseline: main `f31e548b`.
+Status: implemented and verified; draft PR prepared for review. Branch: `feat/accountant-ui`. Baseline: main `f31e548b`.
 Design reference: `/root/.cache/hbk-worktrees/ui-redesign/design/mock` at `9ff408e1`.
 Owner: Codex; implementation worker: pi / opencode-go / deepseek-v4.1-flash, Herdr right panel. Fable: independent review on request.
 
@@ -15,13 +15,13 @@ Each packet is assigned separately; worker stops with changed files and checks. 
 - [x] 01 Shell and visual foundation: quiet palette, desktop sidebar, content density, responsive mobile navigation/sheets; preserve routes and guards.
 - [x] 02 Overview: actionable blocks based on real query data, clear error/loading/empty states, links to exact work queues.
 - [x] 03 Documents register: purchases/sales as document types, compact columns, pagination, search, statuses/reconciliation icon, usable mobile layout; retain intake and credits.
-- [ ] 04 Document workspace: source preview that scrolls, facts/entries/payments/history where supported, draft editing of counterparty/amount/tax/currency/date, immutable posted facts and correction flow. Keep existing API operation guards.
+- [x] 04 Document workspace: source preview that scrolls, facts/entries/payments/history where supported, draft editing of counterparty/amount/tax/currency/date, immutable posted facts and correction flow. Keep existing API operation guards.
 - [x] 05 Counterparties: searchable directory and detail, creation/selection from document, OCR prefill only from supplier proposals where valid; preserve unsaved document fields and duplicate handling.
 - [x] 06 Bank and reports: apply layout to existing working flows; preserve reconciliation, statements, imports and report/period functionality.
 - [x] 07 Account and VAT directory surfaces: use real backend data; account drilldown and named selectors. No hardcoded jurisdiction catalog in production UI.
 - [x] 08 ADR boundaries: record deliberate production expansion beyond ADR-0030's original hidden-ledger scope. Implement ADR-0044 account API and country-plugin-owned VAT metadata/capabilities with effective-date/context semantics and honest unsupported cases.
-- [ ] 09 Tax preview integration: read-only projection using existing country-plugin decisions and kernel assembly. Never invoke a draft generator that claims settlement lines. Reuse posting logic, keep missing-fact holds, avoid client tax calculations and unconditional deduction. Cover preview non-mutation and parity.
-- [ ] 10 Final integration: browser acceptance at 1440/768/390/320, keyboard/focus/scroll, source previews, loading/failure states, regression suites/build/lint, reviewer pass, fixes, reviewable commits and PR.
+- [x] 09 Tax preview integration: read-only projection using existing country-plugin decisions and kernel assembly. Never invoke a draft generator that claims settlement lines. Reuse posting logic, keep missing-fact holds, avoid client tax calculations and unconditional deduction. Cover preview non-mutation and parity.
+- [x] 10 Final integration: browser acceptance at 1440/768/390/320, keyboard/focus/scroll, source previews, loading/failure states, regression suites/build/lint, reviewer pass, fixes, reviewable commits and PR.
 
 ## Completion criteria
 
@@ -95,3 +95,8 @@ Fable's review: reuse existing `CounterpartyField`, entity screens, source previ
 
 - Coordinator final backend review: reference-only reduced/zero codes are distinct from automatic treatments; EE directory date coverage is explicit and unknown query keys are refused. Preview conflicts carry structured retry guidance. The preview fence reuses the actual bank-settlement resolver so changed automatic candidates, selected lines or counterparty identity cannot leave stale valuation evidence. A real-stack test changes the bank descriptor mid-projection and expects refusal. HTTP E2E covers bank fallback without settlement claims, operational-table byte equality and retained FX cache rows. Review also exposed inherited base currency: server projection and organization reads now return the resolved currency; the browser never substitutes EUR.
 - Browser acceptance of packet09b against the isolated real API passed at1440/768/390/320: missing EU facts → open editor → save → four reverse-charge lines → saved amount change → refreshed projection; posted expense reads its immutable entry and never calls preview. Final screenshot refresh follows the base-currency fix.
+
+- Packet09b accepted after independent review and fixes: explicit saved-facts projection, immutable recorded-entry reads, structured refusal actions to the correct editor/counterparty/organization, conflict-triggered refetch, session/document/version fencing, corrected-entry identity, resolved base currency, currency-separated exact totals and actual bank evidence. Phone Facts/Source switching preserves the preview. Labels use current directories without reinterpreting historical entries. Focused UI tests33; source-state retention5; create/Back guard10. Final whole-web regression runs after Pi stopped editing.
+- Fable final UI findings were acted on: the initial inherited-currency gap, mobile remount, misleading correction wording, wrong missing-fact destinations and unresolved-account links were corrected. The existing API does not expose a complete original/reversal/correction chain from a document read; the current corrected entry is labelled and this view says earlier entries are unavailable rather than fabricating links.
+
+- Final frozen-tree verification: full web169files/1701tests passed with no unhandled errors; full server212suites/2576tests passed (existing2suites/8tests skipped); tax-preview+VAT-directory HTTP coverage14tests across final targeted runs. Builds/typecheck/lint passed. Real API phone/source retention and explicit inherited base currency verified at all four widths. Screenshots and reproducible acceptance descriptions are in [accountant-ui-evidence](accountant-ui-evidence/README.md). Fable follow-up found no remaining blocker. Production was not deployed by this implementation task.
