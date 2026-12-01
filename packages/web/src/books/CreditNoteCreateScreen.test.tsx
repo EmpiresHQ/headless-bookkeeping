@@ -23,7 +23,7 @@ import {
 } from '../api';
 import { UnsavedChangesProvider } from '../lib/unsavedChanges';
 
-function seed() {
+function seed(currency = 'EUR') {
   vi.mocked(listCreditNotes).mockResolvedValue([
     {
       id: 1,
@@ -31,7 +31,7 @@ function seed() {
       status: 'posted',
       gross_amount: 20000,
       vat_amount: 0,
-      currency: 'EUR',
+      currency,
       tax_point_date: '2026-06-01',
       created_at: 1,
       credits_object_type: 'sales_invoice',
@@ -45,7 +45,7 @@ function seed() {
       invoice_number: '2026-018',
       gross_amount: 120000,
       vat_amount: 21639,
-      currency: 'EUR',
+      currency,
       tax_point_date: '2026-07-04',
       due_date: null,
       document_id: null,
@@ -61,7 +61,7 @@ function seed() {
       invoice_number: '2026-019',
       gross_amount: 5000,
       vat_amount: 0,
-      currency: 'EUR',
+      currency,
       tax_point_date: '2026-07-05',
       due_date: null,
       document_id: null,
@@ -79,7 +79,7 @@ function seed() {
       category: 'rent',
       gross_amount: 65000,
       vat_amount: 11721,
-      currency: 'EUR',
+      currency,
       tax_point_date: '2026-06-25',
       status: 'posted',
       reconciled: false,
@@ -105,8 +105,8 @@ function seed() {
   ] as never);
 }
 
-function mount(url = '/books/credit-notes/new') {
-  seed();
+function mount(url = '/books/credit-notes/new', currency = 'EUR') {
+  seed(currency);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
@@ -172,7 +172,13 @@ describe('CreditNoteCreateScreen', () => {
     ).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText('Credit note number'), 'CN-2');
     await userEvent.type(screen.getByLabelText('Gross (€)'), '120,00');
-    // VAT auto-derived at 22% while untouched → 21.64; submit states outcome:
+    expect(screen.getByLabelText('VAT (€)')).toHaveValue('');
+    expect(screen.getByLabelText('Tax point date')).toHaveValue('');
+    expect(
+      screen.getByRole('button', { name: /Issue credit note/ }),
+    ).toBeDisabled();
+    await userEvent.type(screen.getByLabelText('VAT (€)'), '21.64');
+    await userEvent.type(screen.getByLabelText('Tax point date'), '2026-07-04');
     await userEvent.click(
       await screen.findByRole('button', {
         name: 'Issue credit note · −120.00 €',
@@ -189,6 +195,18 @@ describe('CreditNoteCreateScreen', () => {
       }),
     );
     expect(await screen.findByText('NOTE DETAIL')).toBeInTheDocument();
+  });
+
+  it('uses the credited currency and never changes recorded VAT when gross changes', async () => {
+    mount('/books/credit-notes/new?type=sales_invoice&id=3', 'USD');
+    const vat = await screen.findByLabelText('VAT (USD)');
+    await userEvent.type(vat, '5.00');
+    await userEvent.type(screen.getByLabelText('Gross (USD)'), '100');
+    expect(vat).toHaveValue('5.00');
+    expect(
+      screen.getByRole('button', { name: 'Issue credit note · −100.00 USD' }),
+    ).toBeDisabled();
+    expect(screen.getByLabelText('Tax point date')).toHaveValue('');
   });
 
   it('over-crediting is blocked up front with the outstanding amount in the error', async () => {

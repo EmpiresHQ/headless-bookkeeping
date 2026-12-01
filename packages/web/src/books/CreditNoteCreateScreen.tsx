@@ -2,8 +2,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { createCreditNote } from '../api';
-import { STANDARD_VAT_RATE_PCT } from '../bank/format';
-import { centsToEuroInput, eurosToCents, vatFromGross } from '../lib/money';
+import { centsToEuroInput, eurosToCents, currencyMark } from '../lib/money';
+import { isCalendarDay } from '../reference/api';
 import { useUnsavedChanges } from '../lib/unsavedChanges';
 import {
   entityName,
@@ -29,6 +29,7 @@ interface Candidate {
   grossCents: number;
   outstandingCents: number;
   taxPointDate: string;
+  currency: string;
 }
 
 /** /books/credit-notes/new — data rule 8: a searchable PICKER over posted
@@ -59,20 +60,12 @@ export function CreditNoteCreateScreen() {
   const [number, setNumber] = useState('');
   const [gross, setGross] = useState('');
   const [vat, setVat] = useState('');
-  const [vatTouched, setVatTouched] = useState(false);
   const [date, setDate] = useState('');
   const op = usePendingOperation('New credit note');
   const busy = op.pending;
   // The search box is a filter, not input to keep. `picked` starts from the
   // ?type&id deep link (the correction sheet's hand-off) — frozen alike.
-  // Compared as displayed: an untouched VAT shows the auto amount.
-  const grossForVat = eurosToCents(gross);
-  const shownVat = vatTouched
-    ? vat
-    : grossForVat !== null && grossForVat > 0
-      ? centsToEuroInput(vatFromGross(grossForVat, STANDARD_VAT_RATE_PCT))
-      : '';
-  const values = { picked, number, gross, vat: shownVat, date };
+  const values = { picked, number, gross, vat, date };
   const [baseline] = useState(values);
   const guard = useUnsavedChanges({
     label: 'New credit note',
@@ -111,6 +104,7 @@ export function CreditNoteCreateScreen() {
           i.id,
         ),
         taxPointDate: i.tax_point_date,
+        currency: i.currency,
       })),
     ...(expensesQ.data ?? [])
       .filter((e) => e.status === 'posted')
@@ -126,6 +120,7 @@ export function CreditNoteCreateScreen() {
           e.id,
         ),
         taxPointDate: e.tax_point_date,
+        currency: e.currency,
       })),
   ];
   const selected =
@@ -140,11 +135,7 @@ export function CreditNoteCreateScreen() {
   );
 
   const grossParsed = eurosToCents(gross);
-  const vatAuto =
-    grossParsed !== null && grossParsed > 0
-      ? vatFromGross(grossParsed, STANDARD_VAT_RATE_PCT)
-      : null;
-  const vatEffective = vatTouched ? eurosToCents(vat) : vatAuto;
+  const vatEffective = eurosToCents(vat);
   const overCap =
     selected !== null &&
     grossParsed !== null &&
@@ -156,7 +147,8 @@ export function CreditNoteCreateScreen() {
     grossParsed > 0 &&
     !overCap &&
     vatEffective !== null &&
-    vatEffective >= 0;
+    vatEffective >= 0 &&
+    isCalendarDay(date);
   const sign = selected?.type === 'expense' ? '+' : '−';
 
   const submit = () => {
@@ -167,9 +159,9 @@ export function CreditNoteCreateScreen() {
       credit_note_number: number.trim(),
       gross_amount: grossParsed as number,
       vat_amount: vatEffective as number,
-      tax_point_date: date !== '' ? date : selected.taxPointDate,
+      tax_point_date: date,
     };
-    const receipt = `Credit note issued · ${sign}${centsToEuroInput(grossParsed as number)} €`;
+    const receipt = `Credit note issued · ${sign}${centsToEuroInput(grossParsed as number)} ${currencyMark(selected.currency)}`;
     op.run(
       async (ctx) => {
         const created = await createCreditNote(req);
@@ -202,7 +194,7 @@ export function CreditNoteCreateScreen() {
             <ListRow
               onClick={() => setPicked(null)}
               title={selected.label}
-              subtitle={`${centsToEuroInput(selected.grossCents)} € · ${centsToEuroInput(selected.outstandingCents)} € outstanding · tap to change`}
+              subtitle={`${centsToEuroInput(selected.grossCents)} ${currencyMark(selected.currency)} · ${centsToEuroInput(selected.outstandingCents)} ${currencyMark(selected.currency)} outstanding · tap to change`}
             />
           ) : (
             <div className="px-3.5 py-2.5">
@@ -220,7 +212,7 @@ export function CreditNoteCreateScreen() {
                 key={`${c.type}-${c.id}`}
                 onClick={() => setPicked({ type: c.type, id: c.id })}
                 title={c.label}
-                subtitle={`${shortDate(c.taxPointDate)} · ${centsToEuroInput(c.grossCents)} € · ${centsToEuroInput(c.outstandingCents)} € outstanding`}
+                subtitle={`${shortDate(c.taxPointDate)} · ${centsToEuroInput(c.grossCents)} ${currencyMark(c.currency)} · ${centsToEuroInput(c.outstandingCents)} ${currencyMark(c.currency)} outstanding`}
               />
             ))}
           {selected === null && visible.length === 0 && (
@@ -240,10 +232,10 @@ export function CreditNoteCreateScreen() {
               />
             </Field>
             <Field
-              label="Gross (€)"
+              label={`Gross (${currencyMark(selected.currency)})`}
               error={
                 overCap && selected !== null
-                  ? `Only ${centsToEuroInput(selected.outstandingCents)} € remains creditable on this document`
+                  ? `Only ${centsToEuroInput(selected.outstandingCents)} ${currencyMark(selected.currency)} remains creditable on this document`
                   : null
               }
             >
@@ -254,35 +246,24 @@ export function CreditNoteCreateScreen() {
               />
             </Field>
             <Field
-              label="VAT (€)"
-              hint={
-                vatTouched
-                  ? undefined
-                  : `Auto at ${STANDARD_VAT_RATE_PCT}% — edit if the document says otherwise`
-              }
+              label={`VAT (${currencyMark(selected.currency)})`}
+              required
+              hint="Enter the VAT recorded on the credit note, including zero"
             >
               <TextInput
                 inputMode="decimal"
-                value={
-                  vatTouched
-                    ? vat
-                    : vatAuto !== null
-                      ? centsToEuroInput(vatAuto)
-                      : ''
-                }
-                onChange={(e) => {
-                  setVatTouched(true);
-                  setVat(e.target.value);
-                }}
+                value={vat}
+                onChange={(event) => setVat(event.target.value)}
               />
             </Field>
             <Field
               label="Tax point date"
-              hint="Defaults to the credited document's date. If the date you enter falls in a locked period, the credit note is dated into the current open period instead."
+              required
+              hint="Enter the credit note’s tax point date. A locked period is handled by the posting service."
             >
               <TextInput
                 type="date"
-                value={date !== '' ? date : selected.taxPointDate}
+                value={date}
                 onChange={(e) => setDate(e.target.value)}
               />
             </Field>
@@ -293,7 +274,7 @@ export function CreditNoteCreateScreen() {
               onClick={submit}
             >
               {grossParsed !== null && grossParsed > 0
-                ? `Issue credit note · ${sign}${centsToEuroInput(grossParsed)} €`
+                ? `Issue credit note · ${sign}${centsToEuroInput(grossParsed)} ${currencyMark(selected.currency)}`
                 : 'Issue credit note'}
             </Button>
           </div>
