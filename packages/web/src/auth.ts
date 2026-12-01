@@ -159,15 +159,58 @@ export interface ValidationDetail {
  *  the "<status> <text>: <detail>" shape callers already render;
  *  `validation` is set only for the Zod pipe's structured 400 — a free-text
  *  message never names a field. */
+/**
+ * The server's typed DOMAIN refusal (packet 09b): the stable code plus the
+ * actionable facts a caller can act on — never a second taxonomy invented by
+ * the browser. Every field is optional because a problem body varies:
+ * unresolved VAT facts carry `code`/`missing_facts`/`how_to_resolve`, an FX
+ * refusal carries `code`/`reason`/`retryable`.
+ */
+export interface ApiProblem {
+  readonly code: string | null;
+  readonly missingFacts: readonly string[];
+  readonly howToResolve: string | null;
+  readonly reason: string | null;
+  readonly retryable: boolean | null;
+}
+
 export class HttpError extends Error {
   constructor(
     readonly status: number,
     message: string,
     readonly validation: ValidationDetail | null = null,
+    /**
+     * Present only when the body is a structured domain refusal. Existing
+     * callers (message + `validation`) are unchanged; the field is optional.
+     */
+    readonly problem: ApiProblem | null = null,
   ) {
     super(message);
     this.name = 'HttpError';
   }
+}
+
+/** A structured domain refusal, read from an error body — null when absent. */
+function problemOf(parsed: Record<string, unknown>): ApiProblem | null {
+  const code = typeof parsed.code === 'string' ? parsed.code : null;
+  const missingFacts = Array.isArray(parsed.missing_facts)
+    ? parsed.missing_facts.filter((f): f is string => typeof f === 'string')
+    : [];
+  const howToResolve =
+    typeof parsed.how_to_resolve === 'string' ? parsed.how_to_resolve : null;
+  const reason = typeof parsed.reason === 'string' ? parsed.reason : null;
+  const retryable =
+    typeof parsed.retryable === 'boolean' ? parsed.retryable : null;
+  if (
+    code === null &&
+    missingFacts.length === 0 &&
+    howToResolve === null &&
+    reason === null &&
+    retryable === null
+  ) {
+    return null;
+  }
+  return { code, missingFacts, howToResolve, reason, retryable };
 }
 
 /** True for a 401 that ended the session that is still current — the only
@@ -208,7 +251,7 @@ async function send(path: string, init: RequestInit): Promise<Response> {
     throw new UnauthorizedError(revision);
   }
   if (!res.ok) {
-    const { detail, validation } = await errorDetail(res).catch(
+    const { detail, validation, problem } = await errorDetail(res).catch(
       (e: unknown) => {
         owned(startedAt);
         throw e;
@@ -219,6 +262,7 @@ async function send(path: string, init: RequestInit): Promise<Response> {
       res.status,
       `${res.status} ${res.statusText}: ${detail}`,
       validation,
+      problem,
     );
   }
   return res;
@@ -270,9 +314,11 @@ export async function apiFetchRaw(
  * is also returned as `validation` — only when EVERY key is a string array,
  * so a Nest error or any other body is never read as field errors.
  */
-async function errorDetail(
-  res: Response,
-): Promise<{ detail: string; validation: ValidationDetail | null }> {
+async function errorDetail(res: Response): Promise<{
+  detail: string;
+  validation: ValidationDetail | null;
+  problem: ApiProblem | null;
+}> {
   const body = await res.text();
   try {
     const parsed = JSON.parse(body) as Record<string, unknown> & {
@@ -284,6 +330,7 @@ async function errorDetail(
           ? parsed.message.join('; ')
           : parsed.message,
         validation: null,
+        problem: problemOf(parsed),
       };
     }
     // The server's Zod pipe answers 400 with `{ field: [messages] }` (plus
@@ -315,12 +362,13 @@ async function errorDetail(
               formErrors: fieldErrors.find(([k]) => k === '_errors')?.[1] ?? [],
             }
           : null,
+        problem: problemOf(parsed),
       };
     }
   } catch {
     // Not JSON — fall through to the raw body.
   }
-  return { detail: body, validation: null };
+  return { detail: body, validation: null, problem: null };
 }
 
 /** The answer to a sign-in attempt (issue #285). Only `rejected` says

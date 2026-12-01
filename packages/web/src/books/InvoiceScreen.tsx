@@ -31,6 +31,7 @@ import { PendingApproval } from './PendingApproval';
 import { usePosting } from './posting';
 import { useScreenEntry } from '../lib/screenEntry';
 import { DocumentWorkspace } from '../documents/DocumentWorkspace';
+import { DocumentEntries } from '../documents/DocumentEntries';
 
 /** /books/invoices/:id — facts come from the LIST row (no single-invoice
  *  endpoint exists, Reality #13; the row is cache-shared with the segment).
@@ -325,6 +326,37 @@ export function InvoiceScreen() {
               }
             />
           </>
+        }
+        entries={
+          <DocumentEntries
+            type="sales_invoice"
+            objectId={inv.id}
+            status={inv.status}
+            // The saved facts a projection depends on; any save (same id
+            // included) changes this and drops a shown projection.
+            version={[
+              invoicesQ.dataUpdatedAt,
+              inv.status,
+              inv.gross_amount,
+              inv.vat_amount,
+              inv.currency,
+              inv.tax_point_date,
+              inv.customer_id,
+              inv.invoice_number,
+              inv.supply_type ?? null,
+              inv.service_place_rule ?? null,
+            ]}
+            voucherId={inv.voucher_id ?? null}
+            busy={busy}
+            counterpartyId={inv.customer_id}
+            onEditFacts={
+              inv.status === 'draft' || inv.status === 'pending'
+                ? () => editSheet.open()
+                : undefined
+            }
+            factsActionLabel="Edit draft facts"
+            onStale={() => void invoicesQ.refetch()}
+          />
         }
         documentRows={
           currentDocumentId == null && originalDocumentId == null ? null : (

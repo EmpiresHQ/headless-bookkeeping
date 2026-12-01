@@ -40,6 +40,7 @@ import { PendingApproval } from './PendingApproval';
 import { usePosting } from './posting';
 import { useScreenEntry } from '../lib/screenEntry';
 import { DocumentWorkspace } from '../documents/DocumentWorkspace';
+import { DocumentEntries } from '../documents/DocumentEntries';
 
 /** Honest history (Reality #2): built ONLY from exposed facts — created_at,
  *  the rejection log, and the reversed status. The correction's own date and
@@ -372,6 +373,46 @@ export function ExpenseScreen() {
               }
             />
           </>
+        }
+        entries={
+          <DocumentEntries
+            type="expense"
+            objectId={detail.id}
+            status={detail.status}
+            // The saved facts a projection depends on. Any save (same id
+            // included) changes this value and drops a shown projection.
+            version={[
+              detailQ.dataUpdatedAt,
+              detail.status,
+              detail.gross_amount,
+              detail.vat_amount,
+              detail.currency,
+              detail.tax_point_date,
+              detail.supplier_id,
+              detail.category,
+              detail.supplier_invoice_number,
+              detail.claimant_id,
+              detail.company_addressed_receipt ?? null,
+              detail.service_place_rule ?? null,
+              detail.place_of_supply_country ?? null,
+              detail.eu_vat_facts ?? null,
+            ]}
+            voucherId={detail.voucher_id ?? null}
+            busy={busy}
+            counterpartyId={detail.supplier_id}
+            onOpenTaxFacts={
+              detail.status === 'draft' || detail.status === 'pending'
+                ? () => taxSheet.open()
+                : undefined
+            }
+            onEditFacts={
+              detail.status === 'draft' || detail.status === 'pending'
+                ? () => editSheet.open()
+                : undefined
+            }
+            factsActionLabel="Edit draft facts"
+            onStale={() => void detailQ.refetch()}
+          />
         }
         documentRows={
           detail.document_id != null ? (

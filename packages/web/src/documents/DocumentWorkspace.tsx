@@ -70,6 +70,8 @@ export function DocumentWorkspace({
   documentRows,
   /** History rows; omitted when there is nothing honest to say. */
   history,
+  /** The document's ledger entries section (packet 09b) — read-only. */
+  entries,
   /** The source evidence to view (expense source / invoice original). */
   sourceDocumentId,
   sourceLabel = 'Source document',
@@ -82,6 +84,8 @@ export function DocumentWorkspace({
   facts: ReactNode;
   documentRows?: ReactNode;
   history?: ReactNode;
+  /** Projected (draft/pending) or posted (read-only) entries. */
+  entries?: ReactNode;
   sourceDocumentId: number | null;
   sourceLabel?: string;
 }) {
@@ -136,20 +140,21 @@ export function DocumentWorkspace({
           hasSource ? 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]' : ''
         }`}
       >
-        {factsVisible && (
-          <div className="min-w-0 space-y-4">
-            {actions != null && (
-              <div className="space-y-2 rounded-lg border border-line bg-surface p-3">
-                {actions}
-              </div>
-            )}
-            <Section title="Facts">{facts}</Section>
-            {documentRows != null && (
-              <Section title="Document">{documentRows}</Section>
-            )}
-            {history != null && <Section title="History">{history}</Section>}
-          </div>
-        )}
+        {/* Keep entries mounted while checking the source: the projection is
+            owned by these saved facts, not by the visible phone tab. */}
+        <div hidden={!factsVisible} className="min-w-0 space-y-4">
+          {actions != null && (
+            <div className="space-y-2 rounded-lg border border-line bg-surface p-3">
+              {actions}
+            </div>
+          )}
+          <Section title="Facts">{facts}</Section>
+          {entries}
+          {documentRows != null && (
+            <Section title="Document">{documentRows}</Section>
+          )}
+          {history != null && <Section title="History">{history}</Section>}
+        </div>
 
         {sourceVisible && (
           <div

@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import userEvent from '@testing-library/user-event';
 import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AmountText } from '../ui/AmountText';
@@ -71,6 +73,38 @@ describe('DocumentWorkspace', () => {
       />,
     );
     expect(screen.getByText('Facts row')).toBeInTheDocument();
+    expect(screen.queryByTestId('source-pane')).toBeNull();
+  });
+
+  it('preserves entry state when the operator checks the source on a phone', async () => {
+    stubWide(false);
+    function Entries() {
+      const [projected, setProjected] = useState(false);
+      return (
+        <button onClick={() => setProjected(true)}>
+          {projected ? 'Saved projection' : 'Preview entries'}
+        </button>
+      );
+    }
+    render(
+      <DocumentWorkspace
+        title="Purchase"
+        status="draft"
+        amount="124 EUR"
+        facts={facts}
+        entries={<Entries />}
+        sourceDocumentId={90}
+      />,
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Preview entries' }));
+    await user.click(screen.getByRole('radio', { name: 'Source' }));
+    expect(screen.getByText('Saved projection')).not.toBeVisible();
+    expect(screen.getByTestId('source-pane')).toBeVisible();
+    await user.click(screen.getByRole('radio', { name: 'Facts' }));
+    expect(
+      screen.getByRole('button', { name: 'Saved projection' }),
+    ).toBeVisible();
     expect(screen.queryByTestId('source-pane')).toBeNull();
   });
 
