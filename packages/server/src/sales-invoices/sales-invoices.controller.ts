@@ -13,6 +13,7 @@ import {
   StreamableFile,
   UploadedFile,
   UseInterceptors,
+  HttpCode,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -46,6 +47,11 @@ import {
   type SalesInvoicePresentation,
 } from './presentation-types';
 import { DraftVoucher } from '../ledger/voucher/types';
+import {
+  assertEmptyPreviewBody,
+  PositiveIntPipe,
+} from '../ledger/preview/tax-preview';
+import type { TaxPreviewProjection } from '../ledger/preview/tax-preview.types';
 import { isInvoiceNumberConflict } from './sales-invoices.service';
 
 @ApiTags('sales-invoices')
@@ -135,6 +141,37 @@ export class SalesInvoicesController {
       }
       throw err;
     }
+  }
+
+  /**
+   * Project the SAVED facts onto a draft entry — read-only (packet 09a). The
+   * invoice seam deliberately accepts no overrides: it projects the stored
+   * gross/VAT/currency/customer/date, not a hypothetical patch.
+   *
+   * Body: none (an empty object at most); unknown fields are refused. Allowed
+   * side effect: a genuinely needed FX lookup may add cache rows. Nothing is
+   * posted, approved, reserved, numbered or audited, and posting revalidates
+   * through rules, policy, approvals and the period lock.
+   */
+  @HttpCode(200)
+  @Post(':id/tax-preview')
+  @ApiOperation({
+    summary: 'Project the saved sales-invoice facts onto a draft entry',
+    description:
+      'Read-only projection for a draft or pending invoice, using the same ' +
+      'builder posting uses. Returns status "projected" with the lines and the ' +
+      'decisions the projection made, never a voucher number or identity. ' +
+      'Empty body only. 404 unknown id, 400 non-positive id or any body field, ' +
+      '409 posted/reversed or facts changed during the projection, 422 ' +
+      'unresolved VAT facts (code/missing_facts/how_to_resolve), FX errors as-is.',
+  })
+  @ApiParam({ name: 'id', description: 'Sales invoice id (positive integer)' })
+  async taxPreview(
+    @Param('id', PositiveIntPipe) id: number,
+    @Body() body: unknown,
+  ): Promise<TaxPreviewProjection> {
+    assertEmptyPreviewBody(body);
+    return this.salesInvoicesService.previewTaxProjection(id);
   }
 
   @Post(':id/generate-draft')

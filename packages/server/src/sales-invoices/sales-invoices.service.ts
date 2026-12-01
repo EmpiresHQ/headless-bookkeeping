@@ -9,6 +9,14 @@ import { InjectKysely } from 'nestjs-kysely';
 import { Kysely } from 'kysely';
 import { Database } from '../database/types';
 import { DraftVoucher } from '../ledger/voucher/types';
+import {
+  buildTaxPreview,
+  withTaxPreviewGuard,
+} from '../ledger/preview/tax-preview';
+import type {
+  TaxPreviewProjection,
+  TaxPreviewSnapshot,
+} from '../ledger/preview/tax-preview.types';
 import { VoucherProjectionService } from '../ledger/projection/voucher-projection.service';
 import { SalesInvoicePresentationRevisionRepository } from './sales-invoice-presentation.repository';
 import {
@@ -239,6 +247,56 @@ export class SalesInvoicesService {
   async generateDraftVoucher(id: number): Promise<DraftVoucher> {
     const invoice = await this.getInvoiceById(id);
     return this.buildDraftVoucher(invoice);
+  }
+
+  /**
+   * POST /api/sales-invoices/:id/tax-preview (packet 09a) — project the CURRENT
+   * saved facts onto a draft entry, read-only.
+   *
+   * Same seam as the expense side: `previewPatchedDraft(id, {})` →
+   * `buildDraftVoucher` (what posting uses), guarded by a before/after fact
+   * read. A sale has no settlement branch, so there is nothing to claim or
+   * reserve here either.
+   */
+  async previewTaxProjection(invoiceId: number): Promise<TaxPreviewProjection> {
+    const { draft, before } = await withTaxPreviewGuard(
+      invoiceId,
+      () => this.taxPreviewSnapshot(invoiceId),
+      () => this.previewPatchedDraft(invoiceId, {}),
+    );
+    return buildTaxPreview({
+      type: 'sales_invoice',
+      id: invoiceId,
+      before,
+      draft,
+    });
+  }
+
+  /** The facts a projection's answer depends on (see withTaxPreviewGuard). */
+  private async taxPreviewSnapshot(
+    invoiceId: number,
+  ): Promise<TaxPreviewSnapshot> {
+    const row = await this.db
+      .selectFrom('sales_invoice')
+      .select(['id', 'status', 'voucher_id', 'customer_id'])
+      .where('id', '=', invoiceId)
+      .executeTakeFirst();
+    if (!row) {
+      throw new NotFoundException(`SalesInvoice ${invoiceId} not found`);
+    }
+    const factsFingerprint = await this.draftFactsFingerprint(invoiceId);
+    const org = await this.db
+      .selectFrom('organization')
+      .select(['country', 'base_currency'])
+      .executeTakeFirst();
+    return {
+      status: row.status,
+      voucherId: row.voucher_id,
+      factsFingerprint,
+      orgCountry: org?.country ?? null,
+      orgBaseCurrency: org?.base_currency ?? null,
+      counterpartyId: row.customer_id,
+    };
   }
 
   /**
