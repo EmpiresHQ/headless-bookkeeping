@@ -239,7 +239,9 @@ function EntityCard({ entity }: { entity: Entity }) {
                         key={t.currency}
                         className="min-w-0 [overflow-wrap:anywhere]"
                       >
-                        {signedMoney(t.cents, t.currency)}
+                        {Number.isSafeInteger(t.cents)
+                          ? signedMoney(t.cents, t.currency)
+                          : `Total exceeds exact range (${t.currency})`}
                       </span>
                     ))
                   )}
