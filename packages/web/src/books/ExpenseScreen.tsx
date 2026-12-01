@@ -114,7 +114,7 @@ export function ExpenseScreen() {
   if (detailQ.isError && detailQ.data === undefined) {
     return (
       <div className="mx-auto max-w-3xl">
-        <ScreenHeader title="Expense" heading="Expense" backTo="/books" />
+        <ScreenHeader title="Expense" heading="Expense" backTo="/documents" />
         {periodNotice}
         <LoadError
           message={
@@ -130,7 +130,7 @@ export function ExpenseScreen() {
   if (detail === undefined) {
     return (
       <div className="mx-auto max-w-3xl">
-        <ScreenHeader title="Expense" heading="Expense" backTo="/books" />
+        <ScreenHeader title="Expense" heading="Expense" backTo="/documents" />
         <SkeletonRows count={4} />
       </div>
     );
@@ -169,7 +169,7 @@ export function ExpenseScreen() {
           toastOk('Draft expense deleted');
           setConfirmDelete(false);
           if (periodOrigin !== null) periodOrigin.returnTo();
-          else navigate('/books', { replace: true });
+          else navigate('/documents', { replace: true });
         },
         onError: (e) => {
           // 409 carries the server's own explanation (non-draft).
@@ -185,7 +185,7 @@ export function ExpenseScreen() {
       <ScreenHeader
         title="Expense"
         heading={`Expense #${detail.id}${supplier != null ? `, ${supplier}` : ''}`}
-        backTo="/books"
+        backTo="/documents"
       />
       {periodNotice}
       <RefetchError query={detailQ} />

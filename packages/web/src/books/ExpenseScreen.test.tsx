@@ -101,7 +101,7 @@ function mountAt(
             <AppToaster />
             <Routes>
               <Route path="/books/expenses/:id" element={<ExpenseScreen />} />
-              <Route path="/books" element={<div>BOOKS LIST</div>} />
+              <Route path="/documents" element={<div>DOCUMENTS LIST</div>} />
             </Routes>
           </MemoryRouter>
         </ResultLogProvider>
@@ -186,7 +186,7 @@ describe('ExpenseScreen', () => {
     expect(deleteExpense).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(deleteExpense).toHaveBeenCalledWith(12));
-    expect(await screen.findByText('BOOKS LIST')).toBeInTheDocument();
+    expect(await screen.findByText('DOCUMENTS LIST')).toBeInTheDocument();
   });
 
   it('a corrected (reversed) expense explains it can be corrected only once and shows the corrected marker', async () => {

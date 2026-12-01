@@ -75,7 +75,7 @@ export function InvoiceScreen() {
         <ScreenHeader
           title="Invoice"
           heading="Invoice"
-          backTo="/books?seg=invoices"
+          backTo="/documents?type=sales"
         />
         {periodNotice}
         <LoadError
@@ -95,7 +95,7 @@ export function InvoiceScreen() {
         <ScreenHeader
           title="Invoice"
           heading="Invoice"
-          backTo="/books?seg=invoices"
+          backTo="/documents?type=sales"
         />
         <SkeletonRows count={4} />
       </div>
@@ -107,7 +107,7 @@ export function InvoiceScreen() {
         <ScreenHeader
           title="Invoice"
           heading="Invoice"
-          backTo="/books?seg=invoices"
+          backTo="/documents?type=sales"
         />
         {periodNotice}
         <EmptyState
@@ -161,7 +161,7 @@ export function InvoiceScreen() {
           toastOk('Draft invoice deleted');
           setConfirmDelete(false);
           if (periodOrigin !== null) periodOrigin.returnTo();
-          else navigate('/books?seg=invoices', { replace: true });
+          else navigate('/documents?type=sales', { replace: true });
         },
         onError: (e) => {
           toastErr(e instanceof Error ? e.message : String(e));
@@ -176,7 +176,7 @@ export function InvoiceScreen() {
       <ScreenHeader
         title="Invoice"
         heading={`Invoice ${inv.invoice_number}`}
-        backTo="/books?seg=invoices"
+        backTo="/documents?type=sales"
       />
       {periodNotice}
       <RefetchError query={invoicesQ} />

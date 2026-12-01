@@ -82,7 +82,7 @@ function mountAt(
           <AppToaster />
           <Routes>
             <Route path="/books/invoices/:id" element={<InvoiceScreen />} />
-            <Route path="/books" element={<div>BOOKS LIST</div>} />
+            <Route path="/documents" element={<div>DOCUMENTS LIST</div>} />
           </Routes>
         </MemoryRouter>
       </UnsavedChangesProvider>
@@ -214,7 +214,7 @@ describe('InvoiceScreen', () => {
     );
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(deleteInvoice).toHaveBeenCalledWith(3));
-    expect(await screen.findByText('BOOKS LIST')).toBeInTheDocument();
+    expect(await screen.findByText('DOCUMENTS LIST')).toBeInTheDocument();
   });
 
   it('an id absent from the list renders an honest not-found state', async () => {
