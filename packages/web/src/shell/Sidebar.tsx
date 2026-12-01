@@ -17,11 +17,15 @@ export function Sidebar({
       </div>
       {/* The desktop navigation landmark (#378) — the TabBar's <nav> is
           display:none at lg:. */}
-      <nav aria-label="Primary" className="flex flex-col gap-0.5">
+      <nav
+        aria-label="Primary"
+        className="flex min-h-0 flex-col gap-0.5 overflow-y-auto"
+      >
         {NAV_ITEMS.map(({ to, label, Icon }) => (
           <NavLink
             key={to}
             to={to}
+            end={to === '/settings'}
             className={({ isActive }) =>
               `flex min-h-[42px] items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors ${
                 isActive

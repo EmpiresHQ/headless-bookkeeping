@@ -166,13 +166,15 @@ describe('router', () => {
     expect(screen.getByLabelText('API token')).toHaveValue('');
   });
 
-  it('redirects / to /inbox and renders the new queue screen', async () => {
+  it('redirects / to the accountant overview', async () => {
     const router = renderAt('/');
-    expect(router.state.location.pathname).toBe('/inbox');
+    expect(router.state.location.pathname).toBe('/overview');
     expect(
-      await screen.findByRole('heading', { name: 'Inbox' }),
+      await screen.findByRole('heading', { name: 'Overview' }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: /^All$/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Needs attention' }),
+    ).toBeInTheDocument();
   });
 
   it('redirects legacy /intake?expand=5 all the way to the triage detail route', async () => {
@@ -399,8 +401,16 @@ describe('unknown address', () => {
     );
     expect(
       sections.getAllByRole('link').map((a) => a.getAttribute('href')),
-    ).toEqual(['/inbox', '/books', '/bank', '/reports', '/settings']);
-    fireEvent.click(sections.getByRole('link', { name: 'Books' }));
+    ).toEqual([
+      '/overview',
+      '/books',
+      '/inbox',
+      '/bank',
+      '/reports',
+      '/settings/entities',
+      '/settings',
+    ]);
+    fireEvent.click(sections.getByRole('link', { name: 'Documents' }));
     expect(
       await screen.findByRole('heading', { name: 'Books' }),
     ).toBeInTheDocument();

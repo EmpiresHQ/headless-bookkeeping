@@ -115,7 +115,7 @@ describe('production routes: a screen chunk that fails to load', () => {
     ).toBeNull();
     // The shell survived: its own navigation is still there.
     const nav = screen.getByRole('navigation', { name: 'Primary' });
-    expect(within(nav).getByRole('link', { name: /Books/ })).toBeTruthy();
+    expect(within(nav).getByRole('link', { name: /Documents/ })).toBeTruthy();
 
     // Back (a memory router has no in-app browser history, so this is the
     // deep-link Back: the Inbox REPLACES the failed entry).

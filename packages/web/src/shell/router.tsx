@@ -18,6 +18,11 @@ import { lazyScreen } from './ScreenFailure';
 const InboxScreen = lazyScreen(() =>
   import('../inbox/InboxScreen').then((m) => ({ default: m.InboxScreen })),
 );
+const OverviewScreen = lazyScreen(() =>
+  import('../overview/OverviewScreen').then((m) => ({
+    default: m.OverviewScreen,
+  })),
+);
 const TriageDocScreen = lazyScreen(() =>
   import('../inbox/TriageDocScreen').then((m) => ({
     default: m.TriageDocScreen,
@@ -166,7 +171,7 @@ function RootRedirect() {
   const to =
     params.has('mailbox') || params.has('mailbox_error')
       ? `/settings/mailbox${location.search}`
-      : '/inbox';
+      : '/overview';
   return <Navigate to={to} replace />;
 }
 
@@ -177,6 +182,7 @@ export function buildRoutes(): RouteObject[] {
       children: [
         { path: '/', element: <RootRedirect /> },
         { path: '/inbox', element: <InboxScreen /> },
+        { path: '/overview', element: <OverviewScreen /> },
         { path: '/inbox/doc/:id', element: <TriageDocScreen /> },
         { path: '/inbox/approval/:id', element: <ApprovalScreen /> },
         { path: '/books', element: <BooksScreen /> },
