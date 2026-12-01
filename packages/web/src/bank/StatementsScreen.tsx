@@ -1,4 +1,3 @@
-import { Link } from 'react-router-dom';
 import { relativeTime } from '../relativeTime';
 import { useBankStatements, useUnmatchedCounts } from '../queries/bank';
 import { Chip } from '../ui/Chip';
@@ -24,16 +23,13 @@ export function StatementsScreen() {
   const counts = useUnmatchedCounts(sorted.map((s) => s.id));
 
   return (
-    <div className="mx-auto max-w-3xl pb-6">
+    <div className="mx-auto max-w-4xl pb-8">
       <LargeTitleHeader
         title="Bank"
         trailing={
-          <Link
-            to="/bank/import"
-            className="text-[15px] font-semibold text-accent"
-          >
-            Import
-          </Link>
+          <LinkButton to="/bank/import" variant="secondary">
+            Import statement
+          </LinkButton>
         }
       />
       {statementsQ.isPending && <SkeletonRows count={3} />}

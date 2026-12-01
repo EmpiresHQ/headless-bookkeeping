@@ -194,11 +194,22 @@ describe('StatementScreen', () => {
     mockStatementData();
   });
 
+  it('renders the statement as the page h1 (screen-entry focus target)', async () => {
+    renderAt();
+    const h1 = await screen.findByRole('heading', {
+      level: 1,
+      name: /Jun 2026/,
+    });
+    expect(h1).toHaveTextContent('Jun 2026');
+    expect(h1).toHaveAttribute('data-screen-title');
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+  });
+
   it('shows the period title, segment counts, and the AI-proposals tier', async () => {
     renderAt();
     expect(await screen.findByText('Jun 2026')).toBeInTheDocument();
-    expect(await screen.findByText('AI proposals')).toBeInTheDocument();
-    expect(screen.getByText('Decide yourself')).toBeInTheDocument();
+    expect(await screen.findByText('Suggested matches')).toBeInTheDocument();
+    expect(screen.getByText('Needs reconciliation')).toBeInTheDocument();
     expect(
       screen.getByRole('radio', { name: 'Unmatched 2' }),
     ).toBeInTheDocument();
@@ -299,26 +310,26 @@ describe('StatementScreen', () => {
     );
     renderAt();
     expect(await screen.findByText('recon endpoint down')).toBeInTheDocument();
-    // The (misleading) "Decide yourself" worklist must not render on top of
+    // The (misleading) "Needs reconciliation" worklist must not render on top of
     // an error — matched lines must not silently dump in there.
-    expect(screen.queryByText('Decide yourself')).toBeNull();
+    expect(screen.queryByText('Needs reconciliation')).toBeNull();
   });
 
-  it('shows a non-blocking inline notice when AI proposals fail to load, without blocking the rest of the screen', async () => {
+  it('shows a non-blocking inline notice when Suggested matches fail to load, without blocking the rest of the screen', async () => {
     vi.mocked(api.proposeMatches).mockRejectedValue(
       new Error('proposals endpoint down'),
     );
     renderAt();
     expect(
-      await screen.findByText("Couldn't load AI proposals"),
+      await screen.findByText("Couldn't load suggested matches"),
     ).toBeInTheDocument();
     // Non-blocking: the rest of the worklist still renders.
-    expect(screen.getByText('Decide yourself')).toBeInTheDocument();
+    expect(screen.getByText('Needs reconciliation')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(api.proposeMatches).toHaveBeenCalledTimes(2));
     // Settle: the retried fetch rejects again and the notice re-renders.
     expect(
-      await screen.findByText("Couldn't load AI proposals"),
+      await screen.findByText("Couldn't load suggested matches"),
     ).toBeInTheDocument();
   });
 

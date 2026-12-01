@@ -516,7 +516,7 @@ function TxScreenFor({
   };
 
   return (
-    <div className="mx-auto max-w-3xl pb-6">
+    <div className="mx-auto max-w-4xl pb-8">
       <ScreenHeader
         title={title}
         heading={tx !== undefined ? `Bank line ${txTitle(tx)}` : 'Bank line'}
@@ -546,22 +546,29 @@ function TxScreenFor({
         )
       ) : (
         <>
-          <div className="px-5 pb-3 pt-1.5 text-center">
-            {/* The amount is a fact from the bank — not tappable, not a field. */}
+          {/* A compact accountant summary: the amount is a fact from the
+              bank — not tappable, not a field — with its line identity
+              beside it. */}
+          <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 px-4 pb-3 pt-2 sm:px-5">
+            <div className="min-w-0">
+              <p className={`text-[13.5px] font-semibold ${READABLE}`}>
+                {txTitle(tx)}
+              </p>
+              <p className="text-[12px] text-ink-2">
+                {formatTxDate(tx.transaction_date)}
+              </p>
+              {state.kind === 'matched' && (
+                <div className="mt-1.5">
+                  <Chip tone="ok">matched ✓</Chip>
+                </div>
+              )}
+            </div>
             <AmountText
               cents={tx.amount}
               currency={tx.currency}
               showSign
-              className="block text-[30px] font-extrabold leading-[1.15] tracking-tight"
+              className="block max-w-full text-[24px] leading-tight"
             />
-            <p className={`text-[12.5px] text-ink-2 ${READABLE}`}>
-              {txTitle(tx)} · {formatTxDate(tx.transaction_date)}
-            </p>
-            {state.kind === 'matched' && (
-              <div className="mt-1.5">
-                <Chip tone="ok">matched ✓</Chip>
-              </div>
-            )}
           </div>
 
           {earlier !== null && (

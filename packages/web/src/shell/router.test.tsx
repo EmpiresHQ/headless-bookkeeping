@@ -365,10 +365,9 @@ describe('router', () => {
     expect(
       await screen.findByRole('heading', { name: 'Bank' }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Import' })).toHaveAttribute(
-      'href',
-      '/bank/import',
-    );
+    expect(
+      screen.getByRole('link', { name: 'Import statement' }),
+    ).toHaveAttribute('href', '/bank/import');
   });
 });
 

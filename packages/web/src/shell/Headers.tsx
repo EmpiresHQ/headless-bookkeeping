@@ -56,7 +56,11 @@ export function ScreenHeader({
         </Link>
       )}
       {heading === undefined ? (
-        <span className="text-[15px] font-semibold">{title}</span>
+        // A long record/period title wraps inside the header row instead of
+        // overflowing the 320px layout; the trailing control keeps its box.
+        <span className="min-w-0 text-[15px] font-semibold [overflow-wrap:anywhere]">
+          {title}
+        </span>
       ) : (
         <h1
           data-screen-title=""
@@ -64,12 +68,12 @@ export function ScreenHeader({
           aria-label={
             heading.startsWith(title) ? heading : `${heading}, ${title}`
           }
-          className="text-[15px] font-semibold outline-none"
+          className="min-w-0 text-[15px] font-semibold outline-none [overflow-wrap:anywhere]"
         >
           {title}
         </h1>
       )}
-      <div className="min-w-[44px] text-right">{trailing}</div>
+      <div className="min-w-[44px] flex-none text-right">{trailing}</div>
     </div>
   );
 }

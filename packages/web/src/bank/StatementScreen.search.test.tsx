@@ -346,7 +346,7 @@ describe('StatementScreen search (issue #278)', () => {
       fireEvent.click(await screen.findByRole('button', { name: /^book 1/i }));
       expect(await screen.findByText('Booked 1 match')).toBeInTheDocument();
       expect(
-        await screen.findByText("Couldn't load AI proposals"),
+        await screen.findByText("Couldn't load suggested matches"),
       ).toBeInTheDocument();
       expect(screen.queryByText(/hidden by the search/)).toBeNull();
       expect(screen.queryByRole('button', { name: /^book \d/i })).toBeNull();
