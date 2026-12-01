@@ -16,7 +16,7 @@ Each packet is assigned separately; worker stops with changed files and checks. 
 - [x] 02 Overview: actionable blocks based on real query data, clear error/loading/empty states, links to exact work queues.
 - [x] 03 Documents register: purchases/sales as document types, compact columns, pagination, search, statuses/reconciliation icon, usable mobile layout; retain intake and credits.
 - [ ] 04 Document workspace: source preview that scrolls, facts/entries/payments/history where supported, draft editing of counterparty/amount/tax/currency/date, immutable posted facts and correction flow. Keep existing API operation guards.
-- [ ] 05 Counterparties: searchable directory and detail, creation/selection from document, OCR prefill only from supplier proposals where valid; preserve unsaved document fields and duplicate handling.
+- [x] 05 Counterparties: searchable directory and detail, creation/selection from document, OCR prefill only from supplier proposals where valid; preserve unsaved document fields and duplicate handling.
 - [ ] 06 Bank and reports: apply layout to existing working flows; preserve reconciliation, statements, imports and report/period functionality.
 - [ ] 07 Account and VAT directory surfaces: use real backend data; account drilldown and named selectors. No hardcoded jurisdiction catalog in production UI.
 - [ ] 08 ADR boundaries: record deliberate production expansion beyond ADR-0030's original hidden-ledger scope. Implement ADR-0044 account API and country-plugin-owned VAT metadata/capabilities with effective-date/context semantics and honest unsupported cases.
@@ -56,3 +56,5 @@ Fable's review: reuse existing `CounterpartyField`, entity screens, source previ
 - Fable review03/04 addressed: authoritative expense source ID, cancelled/effective amounts, honest totals, retained advanced filters, currency-correct invoice posting result, filtered completion return, semantic table roles and contextual source labels. Browser verified delete returns to original filtered register and source still scrolls at desktop/mobile.
 
 - ADR integration discovery: existing production forms (not just the mock) hardcode 22% and infer VAT from gross (`STANDARD_VAT_RATE_PCT`, `vatFromGross`). Packet09c explicitly removes this across new/manual-classification/bank/credit-note forms, preserving recorded/OCR VAT and requiring explicit document VAT when unknown. This is required before ADR0044 can be marked implemented.
+
+- Packet05b accepted: searchable counterparty selection and inline creation while editing expenses/invoices; recorded IDs survive delayed lookup and failed additions preserve document fields. 706 focused tests and build/lint passed; coordinator verified new supplier plus edited amount on desktop/mobile and reviewed shared pending-operation behavior.

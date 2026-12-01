@@ -94,6 +94,26 @@ export const EMPTY_COUNTERPARTY_DRAFT: CounterpartyDraft = {
 
 const norm = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
 
+/** What adding a counterparty means for THIS record, in the recorded
+ *  receipt: a new record does not link it yet; an edited draft links it on
+ *  the next save. */
+export function counterpartyAddedOutcome({
+  context,
+  label,
+  id,
+  role,
+}: {
+  context: 'new' | 'edit';
+  label: string;
+  id: number;
+  role: CounterpartyRole;
+}): string {
+  const noun = role === 'supplier' ? 'expense' : 'invoice';
+  return context === 'edit'
+    ? `${label} added (#${id}) — save the draft to link it.`
+    : `${label} added (#${id}) — it is linked to nothing until the ${noun} is created.`;
+}
+
 /** Any field moved off its default — a started add, kept until it is
  *  added, discarded or replaced by a pick. */
 const draftStarted = (d: CounterpartyDraft) =>
@@ -103,12 +123,24 @@ export function useCounterparty({
   role,
   op,
   onStart,
+  initial = null,
+  context = 'new',
 }: {
   role: CounterpartyRole;
   /** The sheet's pending operation (shared with its submit). */
   op: PendingOperation;
   /** Called when THIS field's create started (the sheet shows which). */
   onStart: () => void;
+  /** What the record is right now: a new one (the counterparty is not
+   *  linked to anything yet) or an existing draft being edited. */
+  context?: 'new' | 'edit';
+  /**
+   * A counterparty id the record already carries (edit flows). It stays the
+   * selection while the list loads or fails — never silently nulled — and it
+   * is only turned into an entity by an actual row from the list, never
+   * manufactured from the number.
+   */
+  initial?: number | null;
 }) {
   const qc = useQueryClient();
   const suppliersQ = useSuppliers();
@@ -117,6 +149,9 @@ export function useCounterparty({
   const pick = useEntityPick(query);
   const receipt = useReceipt();
   const series = useRef(0);
+  // The recorded identity survives loading/failure; a pick or a new add
+  // replaces it and settles it (it can never come back by itself).
+  const [initialId, setInitialId] = useState<number | null>(initial);
   const [search, setSearch] = useState('');
   const [creating, setCreating] = useState(false);
   const [draft, setDraft] = useState(EMPTY_COUNTERPARTY_DRAFT);
@@ -132,6 +167,7 @@ export function useCounterparty({
   const choose = (e: Entity | null) => {
     // An explicit choice (an entity, or "none") settles the add intent.
     pick.set(e);
+    setInitialId(null);
     setCreating(false);
     setDraft(EMPTY_COUNTERPARTY_DRAFT);
     setCreateError(null);
@@ -165,7 +201,12 @@ export function useCounterparty({
           {
             action: `New ${w.one}`,
             title: entity.name,
-            outcome: `${w.label} added (#${entity.id}) — it is linked to nothing until the ${role === 'supplier' ? 'expense' : 'invoice'} is created.`,
+            outcome: counterpartyAddedOutcome({
+              context,
+              label: w.label,
+              id: entity.id,
+              role,
+            }),
             tone: 'ok',
             links: [
               { label: entity.name, to: `/settings/entities/${entity.id}` },
@@ -187,6 +228,7 @@ export function useCounterparty({
       {
         onSuccess: (entity) => {
           pick.set(entity, { created: true });
+          setInitialId(null);
           setCreating(false);
           setDraft(EMPTY_COUNTERPARTY_DRAFT);
           setCreateError(null);
@@ -206,9 +248,9 @@ export function useCounterparty({
           receipt(key, {
             action: `New ${w.one}`,
             title: name,
-            outcome: `Adding the ${w.one} was not confirmed (${errorMessage(e)}). Check Settings → Entities before adding it again, in case it was stored.`,
+            outcome: `Adding the ${w.one} was not confirmed (${errorMessage(e)}). Check Settings → Counterparties before adding it again, in case it was stored.`,
             tone: 'error',
-            links: [{ label: 'Entities', to: '/settings/entities' }],
+            links: [{ label: 'Counterparties', to: '/settings/entities' }],
           });
           void qc.invalidateQueries({ queryKey: sharedKeys.entities });
         },
@@ -217,26 +259,56 @@ export function useCounterparty({
     if (started) onStart();
   };
 
-  const entity = pick.entity;
+  // The recorded id resolved against the list AS IT IS — null until a row
+  // for it actually arrives. No placeholder entity is invented from an id.
+  const recordedEntity =
+    initialId === null
+      ? null
+      : ((query.data ?? []).find((e) => e.id === initialId) ?? null);
+  const recordedGone =
+    initialId !== null &&
+    pick.entity === null &&
+    query.data !== undefined &&
+    recordedEntity === null;
+  const entity = pick.entity ?? recordedEntity;
+  const selectedId =
+    entity !== null
+      ? entity.id
+      : pick.entity === null && initialId !== null
+        ? initialId
+        : null;
+  const gone = pick.gone || recordedGone;
   const pendingDraft = entity === null && (creating || draftStarted(draft));
-  // Why the sheet's submit waits on this field (null = it doesn't).
+  // Why the sheet's submit waits on this field (null = it doesn't). A
+  // recorded id needs no list to stay valid — the server validates it — so a
+  // loading/failed list never freezes the rest of the edit; only a proven
+  // disappearance (the list answered without it) asks for a decision.
   const blocker =
     entity !== null
-      ? pick.gone
+      ? gone
         ? `The chosen ${w.one} is no longer available — change it, or clear it to continue without one.`
         : null
-      : pendingDraft
-        ? `Finish adding the new ${w.one}, or discard it to continue without one.`
-        : lookupBlocker(query, w.many);
+      : recordedGone
+        ? `The recorded ${w.one} is no longer available — change it, or clear it to continue without one.`
+        : selectedId !== null
+          ? pendingDraft
+            ? `Finish adding the new ${w.one}, or discard it to continue without one.`
+            : null
+          : pendingDraft
+            ? `Finish adding the new ${w.one}, or discard it to continue without one.`
+            : lookupBlocker(query, w.many);
 
   return {
     role,
     query,
     words: w,
     entity,
-    gone: pick.gone,
+    /** The current selection: an entity's id, or the recorded id it stands
+     *  for while the list cannot confirm it (null = none). */
+    selectedId,
+    gone,
     /** For the sheet's unsaved-input guard. */
-    guardValue: { id: entity?.id ?? null, draft },
+    guardValue: { id: selectedId, draft },
     blocker,
     search,
     setSearch,
@@ -300,6 +372,11 @@ export function CounterpartyField({
     <div>
       {cp.entity !== null ? (
         <Picked cp={cp} focusId={focusId} error={error} />
+      ) : cp.selectedId !== null ? (
+        // The record carries an id whose row the list cannot confirm (yet,
+        // or any more): show the id itself — never an invented name — and
+        // keep it as the selection.
+        <Recorded cp={cp} focusId={focusId} error={error} />
       ) : cp.creating ? (
         <CreateForm cp={cp} busy={busy} focusId={focusId} error={error} />
       ) : (
@@ -322,6 +399,43 @@ export function CounterpartyField({
 }
 
 type Focus = { focusId?: string; error: string | null };
+
+/** A recorded counterparty id with no row to name it: loading, failed or
+ *  gone. The ID is the fact; the copy says exactly which of those it is. */
+function Recorded({ cp, focusId, error }: { cp: Counterparty } & Focus) {
+  const { words: w, query } = cp;
+  const state = lookupState(query);
+  return (
+    <Field
+      label={w.label}
+      group
+      error={
+        cp.gone ? `This ${w.one} is no longer available — change it` : error
+      }
+    >
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-3 py-2.5">
+        <span className="min-w-0 break-words text-[15px] font-semibold">
+          {`${w.label} #${cp.selectedId}`}
+          <span className="font-normal text-ink-2">
+            {cp.gone
+              ? ' · no longer in the list'
+              : state === 'stale'
+                ? ' · the list could not be refreshed'
+                : ' · name not loaded yet'}
+          </span>
+        </span>
+        <button
+          id={focusId}
+          type="button"
+          onClick={() => cp.choose(null)}
+          className="flex-none text-[13px] font-semibold text-accent"
+        >
+          Change
+        </button>
+      </div>
+    </Field>
+  );
+}
 
 function Picked({ cp, focusId, error }: { cp: Counterparty } & Focus) {
   const { words: w } = cp;
