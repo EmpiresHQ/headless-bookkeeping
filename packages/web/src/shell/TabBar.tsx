@@ -12,15 +12,15 @@ export function TabBar({ inboxCount = 0 }: { inboxCount?: number }) {
           key={to}
           to={to}
           className={({ isActive }) =>
-            `relative flex min-w-[46px] flex-col items-center justify-center gap-0.5 text-[9.5px] ${
-              isActive ? 'font-bold text-accent' : 'text-ink-2'
+            `relative flex min-h-11 min-w-[46px] flex-col items-center justify-center gap-0.5 text-[10px] transition-colors ${
+              isActive ? 'font-semibold text-accent' : 'text-ink-2'
             }`
           }
         >
-          <Icon size={22} strokeWidth={2} />
+          <Icon size={21} strokeWidth={2} />
           {label}
           {to === '/inbox' && inboxCount > 0 && (
-            <span className="absolute right-0 top-0 flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-alert px-1 text-[9px] font-bold text-white">
+            <span className="absolute right-0 top-0 flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-accent px-1 text-[9px] font-bold text-white">
               {inboxCount}
             </span>
           )}

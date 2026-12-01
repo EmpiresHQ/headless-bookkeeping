@@ -1,0 +1,46 @@
+# Accountant UI rollout
+
+Status: active. Branch: `feat/accountant-ui`. Baseline: main `f31e548b`.
+Design reference: `/root/.cache/hbk-worktrees/ui-redesign/design/mock` at `9ff408e1`.
+Owner: Codex; implementation worker: pi / opencode-go / deepseek-v4.1-flash, Herdr right panel. Fable: independent review on request.
+
+## Target
+
+Carry the approved quiet white/gray/blue design into the real React/API app, including compact document registers, responsive document workspaces, useful overview blocks, bank/reports, counterparties and reference directories. Preserve existing intake, approvals, corrections, uploads, accessibility, pending/unsaved guards and durable operation-result behavior. No mock snapshot, credentials, copied production documents or browser-only accounting may enter production assets.
+
+## Ordered work packets
+
+Each packet is assigned separately; worker stops with changed files and checks. Coordinator reviews diff, runs relevant checks, inspects desktop/mobile where relevant, fixes defects and records a checkpoint before moving on.
+
+- [x] 01 Shell and visual foundation: quiet palette, desktop sidebar, content density, responsive mobile navigation/sheets; preserve routes and guards.
+- [ ] 02 Overview: actionable blocks based on real query data, clear error/loading/empty states, links to exact work queues.
+- [ ] 03 Documents register: purchases/sales as document types, compact columns, pagination, search, statuses/reconciliation icon, usable mobile layout; retain intake and credits.
+- [ ] 04 Document workspace: source preview that scrolls, facts/entries/payments/history where supported, draft editing of counterparty/amount/tax/currency/date, immutable posted facts and correction flow. Keep existing API operation guards.
+- [ ] 05 Counterparties: searchable directory and detail, creation/selection from document, OCR prefill only from supplier proposals where valid; preserve unsaved document fields and duplicate handling.
+- [ ] 06 Bank and reports: apply layout to existing working flows; preserve reconciliation, statements, imports and report/period functionality.
+- [ ] 07 Account and VAT directory surfaces: use real backend data; account drilldown and named selectors. No hardcoded jurisdiction catalog in production UI.
+- [ ] 08 ADR boundaries: record deliberate production expansion beyond ADR-0030's original hidden-ledger scope. Implement ADR-0044 account API and country-plugin-owned VAT metadata/capabilities with effective-date/context semantics and honest unsupported cases.
+- [ ] 09 Tax preview integration: read-only projection using existing country-plugin decisions and kernel assembly. Never invoke a draft generator that claims settlement lines. Reuse posting logic, keep missing-fact holds, avoid client tax calculations and unconditional deduction. Cover preview non-mutation and parity.
+- [ ] 10 Final integration: browser acceptance at 1440/768/390/320, keyboard/focus/scroll, source previews, loading/failure states, regression suites/build/lint, reviewer pass, fixes, reviewable commits and PR.
+
+## Completion criteria
+
+Every functional promise is wired to real endpoints or explicitly unavailable; no decorative dead controls. Old URLs remain usable. A draft is a business-object state, not a posted Voucher. Accounts are kernel-owned plus plugin extensions; jurisdiction VAT decisions belong to country plugins. OSS is never declared implemented by adding a UI option. Tests cover accounting boundary changes and interaction regressions, without weakening existing checks to pass. Use local isolated data or browser API fixtures for screenshots; never post test transactions to the real instance. Existing public mock can remain available. Production rollout requires its normal final review; do not overwrite live bookkeeping during implementation.
+
+## Progress and evidence
+
+- Plan created; implementation worktree isolated from main and the prototype branch.
+- ADR-0045 explicitly records the user-authorized change from hidden-ledger presentation to accountant inspection; posting invariants remain unchanged.
+- Local Vite at 127.0.0.1:8193. Browser fixture harness `.qa/ui-browser.cjs` intercepts every API call with synthetic data (no real token); screenshots in `/tmp/hbk-accountant-ui-qa`.
+
+## Navigation decisions
+
+Keep the production app's existing English locale for this implementation; do not mix Russian labels into an otherwise English app. The reference mock governs layout and workflow, not a new localization system. Overview becomes the landing workspace. Documents is the unified register for expense/sales/credits; raw archived source files remain a distinct source/archive view, not a duplicate accounting item. Inbox remains a real queue reachable from Overview and Documents (existing `/inbox` deep links retained). Desktop exposes directories as secondary navigation; mobile must keep a bounded set of primary actions and offer directories/settings through a reachable More surface. Never cram eight tabs into a 320px bottom bar.
+
+Fable's review: reuse existing `CounterpartyField`, entity screens, source preview and operation guards. Do not copy mock accounting or private snapshot assets. Preserve currency-separated totals, route return position, credit-note/correction flows, pending operation semantics. Backend preview boundary is reviewed by the coordinator, not delegated as an unbounded worker task.
+
+## Backend reconnaissance for later packets
+
+`ExpensesService.generateDraftVoucher()` is NOT a safe UI preview: it may claim `bank_settlement_usage` and write audit events. `previewPatchedDraft(id, patch)` already calls the shared `buildDraftVoucher()` without the claim/audit step and is the candidate reuse seam; inspect nested reads/FX behavior before exposing it. Existing `/admin/accounts` provides account rows plus signed base-currency balances; inspect whether a narrower public API view should reuse that repository query. Posted voucher reads exist at `/api/vouchers` and `/api/vouchers/:id`; their presence does not authorize posting arbitrary browser lines. CountryPluginRetrieval already has dated `getVatRate(code,onDate)` but no discoverable directory contract.
+
+- Packet 01 accepted after coordinator diff review, build and lint, all 151 web test files / 1550 tests passing, and synthetic browser screenshots at 1440/768/390/320. Existing long registers are deliberately addressed in packet 03.

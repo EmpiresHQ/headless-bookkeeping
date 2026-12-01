@@ -12,7 +12,8 @@ the primary action path.
 Use semantic Tailwind tokens from `tailwind.config.js`; components must not
 hardcode colors.
 
-- `bg`, `surface`, `line`: page, working surfaces, and separators.
+- `bg`, `surface`, `nav`, `line`: page, working surfaces, the desktop
+  navigation rail, and separators.
 - `ink`, `ink-2`, `ink-3`: primary, supporting, and subdued text.
 - `accent`, `accent-deep`: primary commands and navigation.
 - `ok`, `ok-bg`: confirmed or strongly matched data.
@@ -74,7 +75,7 @@ are tabular where numeric and wrap instead of truncating identifiers.
 
 ### Buttons
 
-Primary green buttons complete or advance the accounting task. Neutral buttons
+Primary blue buttons complete or advance the accounting task. Neutral buttons
 edit or choose an alternative. Destructive red buttons are reserved for deleting
 source files. Use Lucide icons when an icon has a familiar meaning.
 
