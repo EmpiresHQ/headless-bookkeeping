@@ -126,6 +126,9 @@ function fillExpense() {
     target: { value: 'fuel' },
   });
   fireEvent.change(gross(), { target: { value: '48,20' } });
+  fireEvent.change(screen.getByLabelText('VAT (€)'), {
+    target: { value: '8.69' },
+  });
   fireEvent.change(screen.getByLabelText('Tax point date'), {
     target: { value: '2026-07-01' },
   });
@@ -202,6 +205,9 @@ describe('manual create forms — native submit (#266)', () => {
     const number = screen.getByLabelText('Invoice number');
     fireEvent.change(number, { target: { value: 'INV-7' } });
     fireEvent.change(gross(), { target: { value: '100' } });
+    fireEvent.change(screen.getByLabelText('VAT (€)'), {
+      target: { value: '0.00' },
+    });
     fireEvent.change(screen.getByLabelText('Tax point date'), {
       target: { value: '2026-07-02' },
     });
@@ -216,6 +222,9 @@ describe('manual create forms — native submit (#266)', () => {
   it('Enter with invalid fields explains (#265): errors, summary, first field focused — nothing sent', async () => {
     await openExpense();
     fireEvent.change(gross(), { target: { value: '48,20' } });
+    fireEvent.change(screen.getByLabelText('VAT (€)'), {
+      target: { value: '8.69' },
+    });
     pressEnter(gross());
     expect(screen.getByText('Fix 2 fields to continue:')).toBeInTheDocument();
     await waitFor(() =>
@@ -256,6 +265,9 @@ describe('manual create forms — native submit (#266)', () => {
     await screen.findByRole('button', { name: /Neste Eesti/ });
     await waitFor(() => expect(createExpenseBtn()).toBeDisabled());
     fireEvent.change(gross(), { target: { value: '48,20' } });
+    fireEvent.change(screen.getByLabelText('VAT (€)'), {
+      target: { value: '8.69' },
+    });
     fireEvent.change(screen.getByLabelText('Tax point date'), {
       target: { value: '2026-07-01' },
     });

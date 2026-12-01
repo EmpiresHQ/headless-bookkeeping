@@ -130,6 +130,7 @@ export function OtherSheet({
           <Button
             className="min-h-[44px] w-full"
             disabled={busy}
+            variant="secondary"
             onClick={() => setConfirmFee(false)}
           >
             Back to other actions

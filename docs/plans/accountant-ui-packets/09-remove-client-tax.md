@@ -16,3 +16,5 @@ OCR zero has no confidence/provenance distinction in current TriageResult (requi
 Credit note date is mandatory: remove fallback to original document tax date. Keep credit cap and original-document selection. Show document currency consistently in credit-note/amount inputs and receipts; never infer VAT proportionally from the original.
 
 Required regression: pristine form closes cleanly; typing then restoring blank restores pristine baseline; explicit VAT field errors; server field-error mapping; create idempotency; preserved duplicate consent and OCR counterparties. Update workflow tests to enter explicit VAT without weakening their actual assertions.
+
+Coordinator completed manual-create portion: books/create.tsx has no auto-VAT arithmetic; VAT starts blank, requires explicit recorded amount including zero, and survives gross edits unchanged. Existing currency and idempotent retry guards preserved. Five create suites46 tests, lint and TypeScript passed. Remaining09c is classification/OCR zero confirmation and credit notes; bank09d completed separately.

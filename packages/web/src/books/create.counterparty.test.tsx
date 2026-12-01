@@ -89,6 +89,9 @@ async function fillExpense() {
   fireEvent.change(screen.getByLabelText('Gross (€)'), {
     target: { value: '48,20' },
   });
+  fireEvent.change(screen.getByLabelText('VAT (€)'), {
+    target: { value: '8.69' },
+  });
   fireEvent.change(screen.getByLabelText('Tax point date'), {
     target: { value: '2026-07-01' },
   });
@@ -235,6 +238,9 @@ describe('manual create — find or add the counterparty in the form (#263)', ()
     });
     fireEvent.change(screen.getByLabelText('Gross (€)'), {
       target: { value: '100' },
+    });
+    fireEvent.change(screen.getByLabelText('VAT (€)'), {
+      target: { value: '8.69' },
     });
     fireEvent.change(screen.getByLabelText('Tax point date'), {
       target: { value: '2026-07-05' },

@@ -52,6 +52,9 @@ function fillExpense() {
   fireEvent.change(screen.getByLabelText('Gross (€)'), {
     target: { value: '10' },
   });
+  fireEvent.change(screen.getByLabelText('VAT (€)'), {
+    target: { value: '8.69' },
+  });
   fireEvent.change(screen.getByLabelText('Tax point date'), {
     target: { value: '2026-07-01' },
   });
@@ -208,6 +211,9 @@ describe('create sheets — reference-data states (#260)', () => {
     });
     fireEvent.change(screen.getByLabelText('Gross (€)'), {
       target: { value: '100' },
+    });
+    fireEvent.change(screen.getByLabelText('VAT (€)'), {
+      target: { value: '8.69' },
     });
     fireEvent.change(screen.getByLabelText('Tax point date'), {
       target: { value: '2026-07-05' },

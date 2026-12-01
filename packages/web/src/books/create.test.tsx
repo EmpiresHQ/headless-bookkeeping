@@ -56,7 +56,7 @@ function mount(ui: React.ReactElement) {
 }
 
 describe('create flows', () => {
-  it('NewExpenseSheet: euros in, VAT auto at 22%, outcome-stating submit, navigates to the draft', async () => {
+  it('NewExpenseSheet: euros in, explicit recorded VAT, outcome-stating submit, navigates to the draft', async () => {
     seed();
     vi.mocked(createExpense).mockResolvedValue({ id: 31 } as never);
     mount(<NewExpenseSheet open onOpenChange={() => undefined} />);
@@ -73,6 +73,10 @@ describe('create flows', () => {
     fireEvent.change(screen.getByLabelText('Gross (€)'), {
       target: { value: '48,20' },
     });
+    expect(screen.getByLabelText('VAT (€)')).toHaveValue('');
+    fireEvent.change(screen.getByLabelText('VAT (€)'), {
+      target: { value: '8.69' },
+    });
     fireEvent.change(screen.getByLabelText('Tax point date'), {
       target: { value: '2026-07-01' },
     });
@@ -84,7 +88,7 @@ describe('create flows', () => {
         {
           category: 'fuel',
           gross_amount: 4820,
-          vat_amount: 869, // 22% inside 48.20
+          vat_amount: 869, // explicitly entered document VAT
           currency: 'EUR',
           tax_point_date: '2026-07-01',
           supplier_id: null,
@@ -108,6 +112,9 @@ describe('create flows', () => {
     });
     fireEvent.change(screen.getByLabelText('Gross (€)'), {
       target: { value: '500' },
+    });
+    fireEvent.change(screen.getByLabelText('VAT (€)'), {
+      target: { value: '90.16' },
     });
     fireEvent.change(screen.getByLabelText('Tax point date'), {
       target: { value: '2026-07-05' },
@@ -144,6 +151,9 @@ describe('create flows', () => {
     fireEvent.change(screen.getByLabelText('Gross (€)'), {
       target: { value: '123.45' },
     });
+    fireEvent.change(screen.getByLabelText('VAT (€)'), {
+      target: { value: '8.69' },
+    });
     fireEvent.change(screen.getByLabelText('Tax point date'), {
       target: { value: '2026-07-01' },
     });
@@ -178,6 +188,9 @@ describe('create flows', () => {
       });
       fireEvent.change(screen.getByLabelText('Gross (€)'), {
         target: { value: '48.20' },
+      });
+      fireEvent.change(screen.getByLabelText('VAT (€)'), {
+        target: { value: '8.69' },
       });
       fireEvent.change(screen.getByLabelText('Tax point date'), {
         target: { value: '2026-07-01' },

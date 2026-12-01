@@ -80,3 +80,5 @@ Fable's review: reuse existing `CounterpartyField`, entity screens, source previ
 - Packet09d completed: explicit recorded bank-expense VAT, no receipt-based tax decision, explicit zero-VAT fee confirmation; separate evidenced conversion-fee behavior unchanged. Bank/completion-history172 tests and focused lint passed; four-width route and desktop/mobile confirmation browser checks passed. Shared TypeScript check awaiting in-progress07 test cleanup.
 
 - Extended reporting regression resolved: Fable isolated a cross-Jest-realm native SQLite error-constructor mismatch under --runInBand; database triggers do reject mutations. Snapshot invariant test now matches rejection message structurally and verifies unchanged persisted payload after UPDATE/DELETE attempts. Same8 suites/111 tests now pass including XML/XSD coverage; no production database code changed.
+
+- Packet09c manual-create portion completed: explicit recorded VAT, no22% default or gross-edit recalculation. Five create suites46 tests, lint and TypeScript passed. This also clears the shared TypeScript check pending during07 work. Remaining09c classification and credit notes follow backend preview.
