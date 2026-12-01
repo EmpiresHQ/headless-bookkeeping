@@ -141,11 +141,10 @@ describe('registerRows', () => {
     expect(
       rows.find((r) => r.key === 'invoice:4')?.sourceDocumentId,
     ).toBeNull();
-    // The acquisition's source is not on the row at all — it needs the
-    // archive join.
+    // Older responses without the source field remain unknown, not explicit null.
     expect(
       rows.find((r) => r.key === 'expense:1')?.sourceDocumentId,
-    ).toBeNull();
+    ).toBeUndefined();
   });
 });
 
@@ -383,4 +382,29 @@ describe('source documents', () => {
       documentId: 50,
     });
   });
+});
+
+it('uses the expense source identity even when the archive reverse join only names a newer duplicate', () => {
+  const rows = registerRows(
+    [expense(1, { document_id: 77 }), expense(2, { document_id: 77 })],
+    [],
+  );
+  const archive = { status: 'ready' as const, byExpenseId: new Map([[2, 77]]) };
+  expect(rows.map((r) => sourceFor(r, archive))).toEqual([
+    { state: 'ready', documentId: 77 },
+    { state: 'ready', documentId: 77 },
+  ]);
+  expect(
+    sourceFor(
+      registerRows([expense(1, { document_id: null })], [])[0],
+      archive,
+    ),
+  ).toEqual({ state: 'none' });
+});
+it('does not present an inexact integer total as money', () => {
+  expect(
+    formatNeutralTotals([
+      { currency: 'EUR', cents: Number.MAX_SAFE_INTEGER + 1 },
+    ]),
+  ).toBe('Total exceeds exact range (EUR)');
 });

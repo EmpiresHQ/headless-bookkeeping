@@ -72,6 +72,7 @@ export function DocumentWorkspace({
   history,
   /** The source evidence to view (expense source / invoice original). */
   sourceDocumentId,
+  sourceLabel = 'Source document',
 }: {
   title: ReactNode;
   status: ReactNode;
@@ -82,6 +83,7 @@ export function DocumentWorkspace({
   documentRows?: ReactNode;
   history?: ReactNode;
   sourceDocumentId: number | null;
+  sourceLabel?: string;
 }) {
   const wide = useWideLayout();
   const [view, setView] = useState<WorkspaceView>('facts');
@@ -117,7 +119,11 @@ export function DocumentWorkspace({
             label="Document view"
             options={[
               { value: 'facts' as const, label: 'Facts' },
-              { value: 'source' as const, label: 'Source' },
+              {
+                value: 'source' as const,
+                label:
+                  sourceLabel === 'Source document' ? 'Source' : sourceLabel,
+              },
             ]}
             value={view}
             onChange={(next: WorkspaceView) => setView(next)}
@@ -154,10 +160,16 @@ export function DocumentWorkspace({
             }`}
           >
             <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-line bg-surface">
-              <DocumentSourcePane
-                documentId={sourceDocumentId}
-                active={wide || view === 'source'}
-              />
+              <h3 className="flex-none border-b border-line px-3 py-2 text-xs font-semibold">
+                {sourceLabel}
+              </h3>
+              <div className="min-h-0 flex-1">
+                <DocumentSourcePane
+                  documentId={sourceDocumentId}
+                  label={sourceLabel}
+                  active={wide || view === 'source'}
+                />
+              </div>
             </div>
           </div>
         )}

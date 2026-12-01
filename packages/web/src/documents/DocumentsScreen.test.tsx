@@ -246,7 +246,7 @@ describe('DocumentsScreen', () => {
     expect(screen.getAllByText('3720.00 €').length).toBeGreaterThan(0);
     expect(
       screen.getByText(
-        'One figure per currency — nothing is converted or netted.',
+        'Totals for all matching documents across pages, including unposted items when shown.',
       ),
     ).toBeInTheDocument();
   });
@@ -260,7 +260,7 @@ describe('DocumentsScreen', () => {
     mount();
 
     const previews = await screen.findAllByRole('button', {
-      name: 'Open document preview',
+      name: /^Open document preview/,
     });
     expect(previews).toHaveLength(2);
     expect(previews[0].querySelector('img')).toHaveClass('h-11', 'w-11');
@@ -289,7 +289,7 @@ describe('DocumentsScreen', () => {
     expect(screen.queryByText('No source')).toBeNull();
     // A sale's own document id does not depend on the archive.
     expect(
-      await screen.findByRole('button', { name: 'Open document preview' }),
+      await screen.findByRole('button', { name: /^Open document preview/ }),
     ).toBeInTheDocument();
   });
 

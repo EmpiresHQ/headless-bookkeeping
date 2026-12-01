@@ -61,6 +61,7 @@ function mountAt(
   detail: Partial<typeof DETAIL> = {},
   listStatus = 'posted',
   rejections: unknown[] = [],
+  listExtra: { cancelled?: boolean; effective_gross_amount?: number } = {},
 ) {
   vi.mocked(getExpense).mockResolvedValue({ ...DETAIL, ...detail } as never);
   vi.mocked(getExpenses).mockResolvedValue([
@@ -74,6 +75,7 @@ function mountAt(
       tax_point_date: '2026-06-25',
       status: listStatus,
       reconciled: true,
+      ...listExtra,
     },
   ] as never);
   vi.mocked(getEntities).mockResolvedValue([
@@ -275,6 +277,15 @@ describe('ExpenseScreen', () => {
     await waitFor(() =>
       expect(screen.queryByPlaceholderText('Why this correction…')).toBeNull(),
     );
+  });
+
+  it('shows cancelled and effective gross after a full credit without offering another correction', async () => {
+    mountAt({}, 'posted', [], { cancelled: true, effective_gross_amount: 0 });
+    expect(await screen.findByText('Cancelled')).toBeInTheDocument();
+    expect(screen.getByText('Original gross')).toBeInTheDocument();
+    expect(screen.getByText('After credit notes')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Correct…' })).toBeNull();
+    expect(screen.getByText('117.21 €')).toBeInTheDocument();
   });
 
   it('auto-post success renders the POSTED toast (a posted-rendered-as-held regression must fail this)', async () => {

@@ -99,8 +99,10 @@ export function useObjectUrl(blob: Blob | null): string | null {
 export function DocumentSourcePane({
   documentId,
   active,
+  label = 'Source document',
 }: {
   documentId: number;
+  label?: string;
   /** Fetch only while the owning form is open. */
   active: boolean;
 }) {
@@ -140,7 +142,7 @@ export function DocumentSourcePane({
 
   return (
     <section
-      aria-label="Source document"
+      aria-label={label}
       className="flex h-full min-h-0 flex-col bg-surface"
     >
       {/* The filename keeps at least 12rem beside the actions; in a
@@ -150,7 +152,7 @@ export function DocumentSourcePane({
         <p
           className={`min-w-0 flex-[1_1_12rem] text-[12.5px] font-semibold text-ink-2 ${READABLE}`}
         >
-          {file?.filename ?? 'Source document'}
+          {file?.filename ?? label}
         </p>
         {file !== null && url !== null && (
           <div className="flex flex-none items-center">

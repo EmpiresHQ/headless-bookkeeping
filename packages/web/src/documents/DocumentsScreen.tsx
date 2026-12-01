@@ -6,6 +6,7 @@ import { NewExpenseSheet, NewInvoiceSheet } from '../books/create';
 import { DocThumbLightbox } from '../inbox/DocThumbLightbox';
 import { POSITION_ROW, useReturnPosition } from '../lib/listPosition';
 import { useSheet } from '../lib/useSheet';
+import { useOriginState } from '../lib/returnNavigation';
 import {
   shortDate,
   STATUS_FILTERS,
@@ -52,11 +53,12 @@ function QuietLink({ to, children }: { to: string; children: string }) {
 
 /** The archive-dependent source marker. Missing is only claimed after the
  *  archive has answered; a pending or failed read says so. */
-function SourceCell({ source }: { source: SourceState }) {
+function SourceCell({ source, label }: { source: SourceState; label: string }) {
   if (source.state === 'ready') {
     return (
       <DocThumbLightbox
         id={source.documentId}
+        label={label}
         className="h-11 w-11 rounded-md border border-line"
       />
     );
@@ -122,6 +124,7 @@ function RowStatus({ row }: { row: RegisterRow }) {
 export function DocumentsScreen() {
   const [params, setParams] = useSearchParams();
   const { state } = useLocation();
+  const originState = useOriginState();
   const query = parseRegisterQuery(params);
 
   const expensesQ = useExpenses();
@@ -243,6 +246,19 @@ export function DocumentsScreen() {
         <QuietLink to="/inbox">Review queue</QuietLink>
         <QuietLink to="/books?seg=documents">Source archive</QuietLink>
         <QuietLink to="/books?seg=credit-notes">Credit notes</QuietLink>
+        <details>
+          <summary className="flex min-h-11 cursor-pointer items-center text-[12.5px] font-semibold text-accent">
+            More filters
+          </summary>
+          <div className="flex flex-wrap gap-x-4">
+            <QuietLink to="/books?seg=expenses">
+              Advanced expense filters
+            </QuietLink>
+            <QuietLink to="/books?seg=invoices">
+              Advanced invoice filters
+            </QuietLink>
+          </div>
+        </details>
       </div>
 
       <div className="space-y-2.5 px-4 pb-3 sm:px-5">
@@ -413,28 +429,70 @@ export function DocumentsScreen() {
 
         {filtered.length > 0 && (
           <div className="overflow-hidden rounded-lg border border-line bg-surface">
-            <table className="w-full border-collapse text-left">
-              <thead className="hidden md:table-header-group">
+            <table role="table" className="w-full border-collapse text-left">
+              <thead
+                role="rowgroup"
+                className="sr-only md:not-sr-only md:table-header-group"
+              >
                 <tr className="border-b border-line bg-fill text-[11px] text-ink-2">
-                  <th className="px-3 py-2 font-medium">
+                  <th
+                    scope="col"
+                    role="columnheader"
+                    className="px-3 py-2 font-medium"
+                  >
                     Counterparty / number
                   </th>
-                  <th className="px-3 py-2 font-medium">Date</th>
-                  <th className="px-3 py-2 font-medium">Type</th>
-                  <th className="px-3 py-2 text-right font-medium">Amount</th>
-                  <th className="px-3 py-2 font-medium">Status</th>
-                  <th className="px-3 py-2 font-medium">Source</th>
+                  <th
+                    scope="col"
+                    role="columnheader"
+                    className="px-3 py-2 font-medium"
+                  >
+                    Date
+                  </th>
+                  <th
+                    scope="col"
+                    role="columnheader"
+                    className="px-3 py-2 font-medium"
+                  >
+                    Type
+                  </th>
+                  <th
+                    scope="col"
+                    role="columnheader"
+                    className="px-3 py-2 text-right font-medium"
+                  >
+                    Amount
+                  </th>
+                  <th
+                    scope="col"
+                    role="columnheader"
+                    className="px-3 py-2 font-medium"
+                  >
+                    Status
+                  </th>
+                  <th
+                    scope="col"
+                    role="columnheader"
+                    className="px-3 py-2 font-medium"
+                  >
+                    Source
+                  </th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody role="rowgroup">
                 {pageRows.map((row) => (
                   <tr
+                    role="row"
                     key={row.key}
                     className="grid grid-cols-[minmax(0,1fr)_60px] border-b border-line last:border-b-0 md:table-row md:hover:bg-fill"
                   >
-                    <td className="col-start-1 row-start-1 min-w-0 px-4 pt-3 md:table-cell md:px-3 md:py-2.5">
+                    <td
+                      role="cell"
+                      className="col-start-1 row-start-1 min-w-0 px-4 pt-3 md:table-cell md:px-3 md:py-2.5"
+                    >
                       <Link
                         to={row.to}
+                        state={originState}
                         {...{ [POSITION_ROW]: row.key }}
                         className="block min-h-11 md:min-h-0"
                       >
@@ -455,25 +513,43 @@ export function DocumentsScreen() {
                         </span>
                       </Link>
                     </td>
-                    <td className="hidden px-3 py-2.5 text-[12px] text-ink-2 md:table-cell">
+                    <td
+                      role="cell"
+                      className="hidden px-3 py-2.5 text-[12px] text-ink-2 md:table-cell"
+                    >
                       {shortDate(row.date)}
                     </td>
-                    <td className="hidden px-3 py-2.5 text-[12px] text-ink-2 md:table-cell">
+                    <td
+                      role="cell"
+                      className="hidden px-3 py-2.5 text-[12px] text-ink-2 md:table-cell"
+                    >
                       <TypeCell row={row} />
                     </td>
-                    <td className="col-start-1 row-start-2 min-w-0 px-4 pb-3 pt-1 md:table-cell md:px-3 md:py-2.5 md:text-right">
+                    <td
+                      role="cell"
+                      className="col-start-1 row-start-2 min-w-0 px-4 pb-3 pt-1 md:table-cell md:px-3 md:py-2.5 md:text-right"
+                    >
                       <AmountText
                         cents={row.amountCents}
                         currency={row.currency}
                         className="max-w-full text-[13.5px] [overflow-wrap:anywhere]"
                       />
                     </td>
-                    <td className="hidden px-3 py-2.5 md:table-cell">
+                    <td
+                      role="cell"
+                      className="hidden px-3 py-2.5 md:table-cell"
+                    >
                       <RowStatus row={row} />
                     </td>
-                    <td className="col-start-2 row-span-2 row-start-1 flex items-center justify-center pr-3 md:table-cell md:px-3 md:py-1.5">
+                    <td
+                      role="cell"
+                      className="col-start-2 row-span-2 row-start-1 flex items-center justify-center pr-3 md:table-cell md:px-3 md:py-1.5"
+                    >
                       <span className="sr-only">Source</span>
-                      <SourceCell source={sourceFor(row, archive)} />
+                      <SourceCell
+                        source={sourceFor(row, archive)}
+                        label={`Open document preview: ${nameOf(row)} ${row.number ?? row.id}`}
+                      />
                     </td>
                   </tr>
                 ))}
@@ -493,7 +569,8 @@ export function DocumentsScreen() {
                 </b>
               </span>
               <span className="text-[11px] text-ink-2">
-                One figure per currency — nothing is converted or netted.
+                Totals for all matching documents across pages, including
+                unposted items when shown.
               </span>
             </div>
             {pageWin.pageCount > 1 && (

@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { BadgeCheck, FileText, Paperclip } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import {
   deleteExpense,
   fmtCents,
@@ -12,6 +12,7 @@ import { absoluteDate, absoluteDateFromIso } from '../inbox/format';
 import { currencyMark, signedMoney } from '../lib/money';
 import { usePendingOperation } from '../lib/pendingOperation';
 import { useSheet } from '../lib/useSheet';
+import { useCompletionNavigation } from '../lib/returnNavigation';
 import {
   entityName,
   invalidateBooks,
@@ -22,6 +23,7 @@ import {
 import { useEntities, useExpenses } from '../queries/shared';
 import { PeriodOriginNotice, usePeriodOrigin } from '../reports/PeriodOrigin';
 import { ScreenHeader } from '../shell/Headers';
+import { Chip } from '../ui/Chip';
 import { AmountText } from '../ui/AmountText';
 import { Button } from '../ui/Button';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
@@ -81,7 +83,7 @@ function History({
 export function ExpenseScreen() {
   const { id: idParam } = useParams();
   const id = Number(idParam);
-  const navigate = useNavigate();
+  const completion = useCompletionNavigation();
   const qc = useQueryClient();
   const detailQ = useExpenseFacts(id);
   const listQ = useExpenses();
@@ -169,7 +171,12 @@ export function ExpenseScreen() {
           toastOk('Draft expense deleted');
           setConfirmDelete(false);
           if (periodOrigin !== null) periodOrigin.returnTo();
-          else navigate('/documents', { replace: true });
+          else
+            completion.returnTo({
+              fallback: '/documents',
+              acceptOrigin: (path) =>
+                path === '/documents' || path === '/books',
+            });
         },
         onError: (e) => {
           // 409 carries the server's own explanation (non-draft).
@@ -189,6 +196,12 @@ export function ExpenseScreen() {
       />
       {periodNotice}
       <RefetchError query={detailQ} />
+      {listQ.isError && (
+        <LoadError
+          message="Credit-note and bank status unavailable. The original document facts remain below."
+          onRetry={() => void listQ.refetch()}
+        />
+      )}
 
       {detail.status === 'draft' && rejection != null && (
         <div className="mx-3.5 mb-3.5 rounded-2xl bg-warn-bg px-4 py-3">
@@ -210,10 +223,16 @@ export function ExpenseScreen() {
             ? `${supplier} · ${detail.category}`
             : detail.category
         }
-        status={statusChip(detail.status)}
+        status={
+          listRow?.cancelled ? (
+            <Chip tone="muted">Cancelled</Chip>
+          ) : (
+            statusChip(detail.status)
+          )
+        }
         amount={
           <AmountText
-            cents={-detail.gross_amount}
+            cents={-(listRow?.effective_gross_amount ?? detail.gross_amount)}
             currency={detail.currency}
             className="text-[24px]"
           />
@@ -258,11 +277,12 @@ export function ExpenseScreen() {
                 onReload={() => void detailQ.refetch()}
               />
             )}
-            {detail.status === 'posted' && (
+            {detail.status === 'posted' && !listRow?.cancelled && (
               <>
                 <Button
                   variant="secondary"
                   className="w-full"
+                  disabled={!listQ.isSuccess || listRow === undefined}
                   onClick={() => correctSheet.open()}
                 >
                   Correct…
@@ -287,6 +307,23 @@ export function ExpenseScreen() {
         }
         facts={
           <>
+            {listRow?.effective_gross_amount != null &&
+              listRow.effective_gross_amount !== detail.gross_amount && (
+                <>
+                  <KeyValue
+                    k="Original gross"
+                    v={`${fmtCents(detail.gross_amount)} ${currencyMark(detail.currency)}`}
+                  />
+                  <KeyValue
+                    k="After credit notes"
+                    v={`${fmtCents(listRow.effective_gross_amount)} ${currencyMark(detail.currency)}`}
+                  />
+                  <p className="px-4 py-2 text-xs text-ink-2">
+                    The amount above includes credit notes. The document facts
+                    below retain the original amounts.
+                  </p>
+                </>
+              )}
             <KeyValue k="Category" v={detail.category} />
             {/* The recorded VAT AMOUNT in the document's currency. A rate
                 inferred from gross/vat would be a browser tax calculation,

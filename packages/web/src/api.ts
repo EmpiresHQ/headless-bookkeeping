@@ -97,6 +97,8 @@ export interface Entity {
 }
 
 export interface Expense {
+  /** Authoritative source identity from the expense, not the archive reverse join. */
+  document_id?: number | null;
   cancelled?: boolean;
   effective_gross_amount?: number;
   id: number;

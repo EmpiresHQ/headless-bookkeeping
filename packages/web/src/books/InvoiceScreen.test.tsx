@@ -235,4 +235,22 @@ describe('InvoiceScreen', () => {
     expect(await screen.findByText('Posted · +1200.00 €')).toBeInTheDocument();
     expect(screen.queryByText(/Held for approval/)).toBeNull();
   });
+  it('keeps the invoice currency in the confirmed posting result', async () => {
+    vi.mocked(postInvoice).mockResolvedValue({
+      invoice: { id: 3, status: 'posted' },
+      policy: { action: 'auto-post' },
+    } as never);
+    mountAt({
+      status: 'draft',
+      currency: 'USD',
+      sent_at: null,
+      reconciled: false,
+    });
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Submit for posting' }),
+    );
+    expect(
+      await screen.findByText('Posted · +1200.00 USD'),
+    ).toBeInTheDocument();
+  });
 });

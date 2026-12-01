@@ -1,12 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { BadgeCheck, FileText } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { deleteInvoice, fmtCents, postInvoice } from '../api';
 import { absoluteDate, absoluteDateFromIso } from '../inbox/format';
-import { currencyMark, signedEuros } from '../lib/money';
+import { currencyMark, signedMoney } from '../lib/money';
 import { usePendingOperation } from '../lib/pendingOperation';
 import { useSheet } from '../lib/useSheet';
+import { useCompletionNavigation } from '../lib/returnNavigation';
 import {
   entityName,
   invalidateBooks,
@@ -42,7 +43,7 @@ import { DocumentWorkspace } from '../documents/DocumentWorkspace';
 export function InvoiceScreen() {
   const { id: idParam } = useParams();
   const id = Number(idParam);
-  const navigate = useNavigate();
+  const completion = useCompletionNavigation();
   const qc = useQueryClient();
   const invoicesQ = useInvoices();
   const entitiesQ = useEntities();
@@ -143,7 +144,7 @@ export function InvoiceScreen() {
             to: `/books/invoices/${id}`,
           },
         ],
-        amount: signedEuros(gross_amount),
+        amount: signedMoney(gross_amount, inv.currency),
       },
     });
   };
@@ -161,7 +162,12 @@ export function InvoiceScreen() {
           toastOk('Draft invoice deleted');
           setConfirmDelete(false);
           if (periodOrigin !== null) periodOrigin.returnTo();
-          else navigate('/documents?type=sales', { replace: true });
+          else
+            completion.returnTo({
+              fallback: '/documents?type=sales',
+              acceptOrigin: (path) =>
+                path === '/documents' || path === '/books',
+            });
         },
         onError: (e) => {
           toastErr(e instanceof Error ? e.message : String(e));
@@ -211,6 +217,7 @@ export function InvoiceScreen() {
           />
         }
         sourceDocumentId={sourceDocumentId}
+        sourceLabel="Current invoice PDF"
         actions={
           <div className="space-y-2">
             {inv.status === 'draft' && (

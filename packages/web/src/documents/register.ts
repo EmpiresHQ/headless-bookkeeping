@@ -58,10 +58,9 @@ export interface RegisterRow {
   status: string;
   reconciled: boolean;
   cancelled: boolean;
-  /** Sales only: the invoice's own source document (current PDF, else the
-   *  original). Acquisitions resolve theirs through the archive join —
-   *  never from a name. */
-  sourceDocumentId: number | null;
+  /** Authoritative source identity; sales prefer current PDF. Undefined
+   * only for older expense responses that require an archive fallback. */
+  sourceDocumentId: number | null | undefined;
 }
 
 /** Newest first, ties broken deterministically by id and then kind, so
@@ -85,7 +84,7 @@ export function registerRows(
       status: e.status,
       reconciled: e.reconciled,
       cancelled: e.cancelled === true,
-      sourceDocumentId: null,
+      sourceDocumentId: e.document_id,
     })),
     ...invoices.map((i) => ({
       key: `invoice:${i.id}`,
@@ -274,7 +273,11 @@ export function registerTotals(rows: readonly RegisterRow[]): RegisterTotals {
 /** '1234.00 € · 40.00 USD' — magnitudes only, one figure per currency. */
 export const formatNeutralTotals = (totals: readonly CurrencyTotal[]): string =>
   totals
-    .map((t) => `${fmtCents(Math.abs(t.cents))} ${currencyMark(t.currency)}`)
+    .map((t) =>
+      Number.isSafeInteger(t.cents)
+        ? `${fmtCents(Math.abs(t.cents))} ${currencyMark(t.currency)}`
+        : `Total exceeds exact range (${t.currency})`,
+    )
     .join(' · ');
 
 // ── Source documents ──────────────────────────────────────────────────────
@@ -313,7 +316,7 @@ export function sourceFor(
   row: RegisterRow,
   archive: ArchiveState,
 ): SourceState {
-  if (row.kind === 'sale') {
+  if (row.sourceDocumentId !== undefined) {
     return row.sourceDocumentId !== null
       ? { state: 'ready', documentId: row.sourceDocumentId }
       : { state: 'none' };
