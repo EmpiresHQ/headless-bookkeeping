@@ -159,7 +159,12 @@ export function periodExpenses(
   p: Pick<ReportingPeriod, 'start_date' | 'end_date'>,
 ): Expense[] {
   return expenses
-    .filter((e) => LIVE_STATUSES.has(e.status) && inPeriod(e.tax_point_date, p))
+    .filter(
+      (e) =>
+        e.cancelled !== true &&
+        LIVE_STATUSES.has(e.status) &&
+        inPeriod(e.tax_point_date, p),
+    )
     .sort((a, b) => b.tax_point_date.localeCompare(a.tax_point_date));
 }
 
@@ -173,36 +178,14 @@ export function periodInvoices(
     .sort((a, b) => b.tax_point_date.localeCompare(a.tax_point_date));
 }
 
-/** Client mirror of the per-partner INF net threshold (€1000 in cents —
- *  kmd-inf.ts:13). The server stays the authority at download time; this
- *  only makes the gap list honest up front (Reality #11). */
-export const INF_THRESHOLD_NET = 100000;
-
-/**
- * In-period live expenses that the INF annex will likely itemise but which
- * have NO supplier invoice number. Approximation, clearly labeled in the UI:
- * the client cannot see VAT codes or reg-key presence, so it filters only on
- * supplier net ≥ threshold + missing number. B2C (no supplier) never gaps.
- */
-export function infGapCandidates(
+/** Document completeness only: no declaration eligibility or monetary threshold.
+ * Tax-report itemisation stays with the backend country plugin. */
+export function expensesMissingInvoiceNumbers(
   expenses: Expense[],
   p: Pick<ReportingPeriod, 'start_date' | 'end_date'>,
 ): Expense[] {
-  const live = periodExpenses(expenses, p);
-  const netBySupplier = new Map<number, number>();
-  for (const e of live) {
-    if (e.supplier_id == null) continue;
-    netBySupplier.set(
-      e.supplier_id,
-      (netBySupplier.get(e.supplier_id) ?? 0) +
-        Math.abs(e.gross_amount - e.vat_amount),
-    );
-  }
-  return live.filter(
-    (e) =>
-      e.supplier_id != null &&
-      (netBySupplier.get(e.supplier_id) ?? 0) >= INF_THRESHOLD_NET &&
-      !e.supplier_invoice_number,
+  return periodExpenses(expenses, p).filter(
+    (e) => e.supplier_id != null && !e.supplier_invoice_number?.trim(),
   );
 }
 
@@ -218,8 +201,8 @@ export type KmdRowKey =
 /** Human-first labels (data rule 3) with the statutory row number as the
  *  secondary fact — never "Row 5 — input VAT" as the headline. */
 export const KMD_ROWS: { key: KmdRowKey; label: string }[] = [
-  { key: 'row1_base_24', label: 'Sales taxed at 24% — net (row 1)' },
-  { key: 'row2_base_reduced', label: 'Sales at reduced 9/13% — net (row 2)' },
+  { key: 'row1_base_24', label: 'Standard-rate sales — net (row 1)' },
+  { key: 'row2_base_reduced', label: 'Reduced-rate sales — net (row 2)' },
   {
     key: 'row3_base_zero',
     label: 'Zero-rated sales — exports, intra-EU (row 3)',

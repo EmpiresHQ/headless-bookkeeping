@@ -17,7 +17,7 @@ import {
   currentOpen,
   displayFlags,
   inPeriod,
-  infGapCandidates,
+  expensesMissingInvoiceNumbers,
   invalidateReports,
   isVdFlag,
   KMD_ROWS,
@@ -105,7 +105,7 @@ describe('period titles and ordering (pure)', () => {
   });
 });
 
-describe('in-period joins and INF gaps (pure)', () => {
+describe('in-period documents and missing numbers (pure)', () => {
   it('periodExpenses keeps live statuses in range, newest first', () => {
     const rows = [
       expense({ id: 1, tax_point_date: '2026-06-10' }),
@@ -116,23 +116,31 @@ describe('in-period joins and INF gaps (pure)', () => {
     expect(periodExpenses(rows, period()).map((e) => e.id)).toEqual([2, 1]);
   });
 
-  it('infGapCandidates: supplier net ≥ 1000 € in-period AND missing number', () => {
+  it('finds missing supplier numbers without amount thresholds or currency aggregation', () => {
     const rows = [
-      // Supplier 3: net 2×(1220−220)€ = 2000 € ≥ threshold; one row lacks a number.
       expense({ id: 1, supplier_invoice_number: 'A-1' }),
       expense({ id: 2, tax_point_date: '2026-06-12' }),
-      // Supplier 4: net 100 € — under threshold, missing number is NOT a gap.
       expense({
         id: 3,
         supplier_id: 4,
-        gross_amount: 12200,
-        vat_amount: 2200,
+        gross_amount: 100,
+        vat_amount: 0,
+        currency: 'USD',
         tax_point_date: '2026-06-13',
       }),
-      // No supplier — never an INF row (B2B only).
       expense({ id: 4, supplier_id: null, tax_point_date: '2026-06-14' }),
+      expense({ id: 5, cancelled: true }),
+      expense({ id: 6, status: 'draft' }),
+      expense({ id: 7, tax_point_date: '2026-07-01' }),
+      expense({
+        id: 8,
+        supplier_invoice_number: '   ',
+        tax_point_date: '2026-06-15',
+      }),
     ];
-    expect(infGapCandidates(rows, period()).map((e) => e.id)).toEqual([2]);
+    expect(
+      expensesMissingInvoiceNumbers(rows, period()).map((e) => e.id),
+    ).toEqual([8, 3, 2]);
   });
 });
 
@@ -141,7 +149,7 @@ describe('declaration + submission display model (pure)', () => {
     expect(KMD_ROWS).toHaveLength(7);
     expect(KMD_ROWS[0]).toEqual({
       key: 'row1_base_24',
-      label: 'Sales taxed at 24% — net (row 1)',
+      label: 'Standard-rate sales — net (row 1)',
     });
     expect(KMD_ROWS.map((r) => r.key)).toContain('row5_input_vat');
     for (const r of KMD_ROWS) expect(r.label).not.toMatch(/^Row \d/);

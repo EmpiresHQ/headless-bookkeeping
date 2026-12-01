@@ -28,7 +28,11 @@ import { ListGroup, ListRow, KeyValue, GroupLabel } from '../ui/List';
 import { LoadError, RefetchError } from '../ui/LoadError';
 import { toastErr } from '../ui/toast';
 import { LockSheet } from './LockSheet';
-import { InfGapsSection, InPeriodSection, StragglersSection } from './sections';
+import {
+  InvoiceNumbersSection,
+  InPeriodSection,
+  StragglersSection,
+} from './sections';
 
 /** Info banner — live vs frozen is THE §7 marking decision. Focusable
  *  (tabIndex -1): the same-screen return target once closing the period
@@ -277,7 +281,7 @@ export function PeriodScreen() {
           </Button>
         </div>
       )}
-      <InfGapsSection period={period} />
+      <InvoiceNumbersSection period={period} />
       <StragglersSection period={period} />
       <InPeriodSection period={period} />
       <Downloads period={period} />
