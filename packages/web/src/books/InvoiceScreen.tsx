@@ -1,9 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query';
+import { BadgeCheck, FileText } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { deleteInvoice, fmtCents, postInvoice } from '../api';
-import { absoluteDate, absoluteDateFromIso, vatRatePct } from '../inbox/format';
-import { signedEuros } from '../lib/money';
+import { absoluteDate, absoluteDateFromIso } from '../inbox/format';
+import { currencyMark, signedEuros } from '../lib/money';
 import { usePendingOperation } from '../lib/pendingOperation';
 import { useSheet } from '../lib/useSheet';
 import {
@@ -19,7 +20,7 @@ import { Button } from '../ui/Button';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { EmptyState, SkeletonRows } from '../ui/Feedback';
 import { LinkButton } from '../ui/LinkButton';
-import { KeyValue, ListGroup, ListRow } from '../ui/List';
+import { KeyValue, ListRow } from '../ui/List';
 import { LoadError, RefetchError } from '../ui/LoadError';
 import { toastErr, toastOk } from '../ui/toast';
 import { statusChip } from './chips';
@@ -28,6 +29,7 @@ import { InvoiceEditSheet } from './EditDraftSheet';
 import { PendingApproval } from './PendingApproval';
 import { usePosting } from './posting';
 import { useScreenEntry } from '../lib/screenEntry';
+import { DocumentWorkspace } from '../documents/DocumentWorkspace';
 
 /** /books/invoices/:id — facts come from the LIST row (no single-invoice
  *  endpoint exists, Reality #13; the row is cache-shared with the segment).
@@ -118,7 +120,13 @@ export function InvoiceScreen() {
   }
 
   const customer = entityName(entitiesQ.data ?? [], inv.customer_id);
-  const rate = vatRatePct(inv.gross_amount, inv.vat_amount);
+  // Evidence vs. the customer-facing rendition (ADR-0043): the pane shows
+  // the CURRENT customer-facing PDF (falling back to the original), while
+  // the immutable original evidence keeps its own link below when it is a
+  // different file. Same id → one file, one row.
+  const originalDocumentId = inv.document_id;
+  const sourceDocumentId = inv.current_document_id ?? inv.document_id;
+  const currentDocumentId = sourceDocumentId;
   const rejection = rejectionQ.data ?? null;
 
   const onSubmitForPosting = () => {
@@ -164,7 +172,7 @@ export function InvoiceScreen() {
   };
 
   return (
-    <div className="mx-auto max-w-3xl pb-6">
+    <div className="mx-auto max-w-6xl pb-8">
       <ScreenHeader
         title="Invoice"
         heading={`Invoice ${inv.invoice_number}`}
@@ -172,21 +180,6 @@ export function InvoiceScreen() {
       />
       {periodNotice}
       <RefetchError query={invoicesQ} />
-
-      <div className="px-5 pb-4 pt-1 text-center">
-        <AmountText
-          cents={inv.gross_amount}
-          currency={inv.currency}
-          showSign
-          className="text-[30px]"
-        />
-        <p className="mt-1 text-[14px] text-ink-2">
-          {customer != null
-            ? `${customer} · ${inv.invoice_number}`
-            : inv.invoice_number}{' '}
-          <span className="align-[2px]">{statusChip(inv.status)}</span>
-        </p>
-      </div>
 
       {inv.status === 'draft' && rejection != null && (
         <div className="mx-3.5 mb-3.5 rounded-2xl bg-warn-bg px-4 py-3">
@@ -199,123 +192,184 @@ export function InvoiceScreen() {
         </div>
       )}
 
-      <ListGroup label="Facts">
-        <KeyValue k="Invoice no." v={inv.invoice_number} />
-        <KeyValue
-          k="VAT"
-          v={`${fmtCents(inv.vat_amount)} €${rate != null ? ` (${rate}%)` : ''}`}
-        />
-        <KeyValue k="Tax point" v={absoluteDateFromIso(inv.tax_point_date)} />
-        {inv.due_date != null && (
-          <KeyValue k="Due" v={absoluteDateFromIso(inv.due_date)} />
-        )}
-        {customer != null && <KeyValue k="Customer" v={customer} />}
-        {inv.sent_at != null && (
-          <KeyValue k="Sent" v={absoluteDate(inv.sent_at)} />
-        )}
-        <KeyValue
-          k="Bank"
-          v={inv.reconciled ? '🏦 Reconciled' : 'Not matched'}
-        />
-      </ListGroup>
-
-      {(inv.current_document_id ?? inv.document_id) != null && (
-        <ListGroup label="Document">
-          <ListRow
-            to={`/books/documents/${inv.current_document_id ?? inv.document_id}`}
-            leading={<span aria-hidden>📄</span>}
-            title="Current invoice PDF"
-            subtitle="Open the current customer-facing document"
+      {/* Keyed by business identity: moving to another invoice starts on
+          Facts, never on the previous document's Source view. */}
+      <DocumentWorkspace
+        key={inv.id}
+        title={
+          customer != null
+            ? `${customer} · ${inv.invoice_number}`
+            : inv.invoice_number
+        }
+        status={statusChip(inv.status)}
+        amount={
+          <AmountText
+            cents={inv.gross_amount}
+            currency={inv.currency}
+            showSign
+            className="text-[24px]"
           />
-        </ListGroup>
-      )}
-
-      {(inv.status === 'reversed' ||
-        (inv.status === 'draft' && rejection != null)) && (
-        <ListGroup label="History">
-          {inv.status === 'reversed' && (
-            <ListRow
-              title="Corrected"
-              subtitle="The original entry was reversed and replaced; the figures above are the corrected ones"
+        }
+        sourceDocumentId={sourceDocumentId}
+        actions={
+          <div className="space-y-2">
+            {inv.status === 'draft' && (
+              <>
+                <Button
+                  className="w-full"
+                  busy={busy}
+                  onClick={onSubmitForPosting}
+                >
+                  Submit for posting
+                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="secondary"
+                    className="flex-1"
+                    disabled={busy}
+                    onClick={() => editSheet.open()}
+                  >
+                    Edit draft…
+                  </Button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setConfirmDelete(true)}
+                    className="min-h-11 px-2 text-[13px] font-semibold text-err underline-offset-2 hover:underline disabled:opacity-50"
+                  >
+                    Delete draft…
+                  </button>
+                </div>
+              </>
+            )}
+            {inv.status === 'pending' && (
+              <PendingApproval
+                objectType="sales_invoice"
+                objectId={inv.id}
+                noun="invoice"
+                onReload={() => void invoicesQ.refetch()}
+              />
+            )}
+            {inv.status === 'posted' && (
+              <>
+                <Button
+                  variant="secondary"
+                  className="w-full"
+                  onClick={() => correctSheet.open()}
+                >
+                  Correct…
+                </Button>
+                <LinkButton
+                  to={`/books/credit-notes/new?type=sales_invoice&id=${inv.id}`}
+                  variant="secondary"
+                  className="w-full"
+                >
+                  Issue credit note…
+                </LinkButton>
+                <p className="text-center text-[12.5px] text-ink-2">
+                  A posted invoice can’t be edited — change it with a correction
+                  or a credit note.
+                </p>
+              </>
+            )}
+            {inv.status === 'reversed' && (
+              <p
+                ref={correctedRef}
+                tabIndex={-1}
+                className="text-center text-[12.5px] text-ink-2"
+              >
+                Already corrected — a posted invoice can be corrected only once.
+              </p>
+            )}
+          </div>
+        }
+        facts={
+          <>
+            <KeyValue k="Invoice no." v={inv.invoice_number} />
+            {/* The recorded VAT AMOUNT in the document's currency. A rate
+                inferred from gross/vat would be a browser tax calculation,
+                not a country-plugin decision (ADR-0044). */}
+            <KeyValue
+              k="VAT"
+              v={`${fmtCents(inv.vat_amount)} ${currencyMark(inv.currency)}`}
             />
-          )}
-          {inv.status === 'draft' && rejection != null && (
-            <ListRow
-              title="Rejected — returned to draft"
-              subtitle={
-                rejection.resolved_at != null
-                  ? `See the rejection notice above · ${absoluteDate(rejection.resolved_at)}`
-                  : 'See the rejection notice above'
+            <KeyValue
+              k="Tax point"
+              v={absoluteDateFromIso(inv.tax_point_date)}
+            />
+            {inv.due_date != null && (
+              <KeyValue k="Due" v={absoluteDateFromIso(inv.due_date)} />
+            )}
+            {customer != null && <KeyValue k="Customer" v={customer} />}
+            {inv.sent_at != null && (
+              <KeyValue k="Sent" v={absoluteDate(inv.sent_at)} />
+            )}
+            <KeyValue
+              k="Bank"
+              v={
+                inv.reconciled ? (
+                  <span className="inline-flex items-center gap-1">
+                    <BadgeCheck className="h-4 w-4 text-ok" aria-hidden />
+                    Reconciled
+                  </span>
+                ) : (
+                  'Not matched'
+                )
               }
             />
-          )}
-        </ListGroup>
-      )}
-
-      <div className="space-y-2 px-5 pt-2">
-        {inv.status === 'draft' && (
-          <>
-            <Button className="w-full" busy={busy} onClick={onSubmitForPosting}>
-              Submit for posting
-            </Button>
-            <Button
-              variant="secondary"
-              className="w-full"
-              disabled={busy}
-              onClick={() => editSheet.open()}
-            >
-              Edit draft…
-            </Button>
-            <Button
-              variant="danger"
-              className="w-full"
-              disabled={busy}
-              onClick={() => setConfirmDelete(true)}
-            >
-              Delete draft…
-            </Button>
           </>
-        )}
-        {inv.status === 'pending' && (
-          <PendingApproval
-            objectType="sales_invoice"
-            objectId={inv.id}
-            noun="invoice"
-            onReload={() => void invoicesQ.refetch()}
-          />
-        )}
-        {inv.status === 'posted' && (
-          <>
-            <Button
-              variant="secondary"
-              className="w-full"
-              onClick={() => correctSheet.open()}
-            >
-              Correct…
-            </Button>
-            <LinkButton
-              to={`/books/credit-notes/new?type=sales_invoice&id=${inv.id}`}
-              variant="secondary"
-              className="w-full"
-            >
-              Issue credit note…
-            </LinkButton>
-            <p className="text-center text-[12.5px] text-ink-2">
-              A posted invoice can’t be edited — change it with a correction or
-              a credit note.
-            </p>
-          </>
-        )}
-        {inv.status === 'reversed' && (
-          <p
-            ref={correctedRef}
-            tabIndex={-1}
-            className="text-center text-[12.5px] text-ink-2"
-          >
-            Already corrected — a posted invoice can be corrected only once.
-          </p>
-        )}
-      </div>
+        }
+        documentRows={
+          currentDocumentId == null && originalDocumentId == null ? null : (
+            <>
+              {originalDocumentId != null &&
+                originalDocumentId !== currentDocumentId && (
+                  <ListRow
+                    to={`/books/documents/${originalDocumentId}`}
+                    leading={
+                      <FileText className="h-4 w-4 text-ink-3" aria-hidden />
+                    }
+                    title="Original source document"
+                    subtitle="The stored evidence this invoice was created from"
+                  />
+                )}
+              {currentDocumentId != null && (
+                <ListRow
+                  to={`/books/documents/${currentDocumentId}`}
+                  leading={
+                    <FileText className="h-4 w-4 text-ink-3" aria-hidden />
+                  }
+                  title="Current invoice PDF"
+                  subtitle="Open the current customer-facing document"
+                />
+              )}
+            </>
+          )
+        }
+        history={
+          inv.status === 'reversed' ||
+          (inv.status === 'draft' && rejection != null) ? (
+            <>
+              {inv.status === 'reversed' && (
+                <ListRow
+                  title="Corrected"
+                  subtitle="The original entry was reversed and replaced; the figures above are the corrected ones"
+                />
+              )}
+              {inv.status === 'draft' && rejection != null && (
+                <ListRow
+                  title="Rejected — returned to draft"
+                  subtitle={
+                    rejection.resolved_at != null
+                      ? `See the rejection notice above · ${absoluteDate(rejection.resolved_at)}`
+                      : 'See the rejection notice above'
+                  }
+                />
+              )}
+            </>
+          ) : null
+        }
+      />
 
       {/* Mount is reachable independent of `inv.status`: a successful
        *  financial correction flips status posted→reversed via the

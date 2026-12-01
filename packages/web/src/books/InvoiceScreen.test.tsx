@@ -104,10 +104,12 @@ describe('InvoiceScreen', () => {
     expect(
       await screen.findByText(/Nordic Consulting OÜ · 2026-018/),
     ).toBeInTheDocument();
-    expect(screen.getByText('216.39 € (22%)')).toBeInTheDocument();
+    // VAT amount in the invoice's own currency; no browser-inferred rate.
+    expect(screen.getByText('216.39 €')).toBeInTheDocument();
+    expect(screen.queryByText(/22%/)).toBeNull();
     expect(screen.getByText('04.07.2026')).toBeInTheDocument();
     expect(screen.getByText('18.07.2026')).toBeInTheDocument();
-    expect(screen.getByText('🏦 Reconciled')).toBeInTheDocument();
+    expect(screen.getByText('Reconciled')).toBeInTheDocument();
     expect(
       screen.getByRole('link', { name: /Current invoice PDF/ }),
     ).toHaveAttribute('href', '/books/documents/5');

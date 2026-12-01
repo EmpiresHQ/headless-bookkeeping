@@ -118,7 +118,10 @@ describe('ExpenseScreen', () => {
       await screen.findByText('AS Merko Ehitus · rent'),
     ).toBeInTheDocument();
     expect(screen.getByText('−650.00 €')).toBeInTheDocument();
-    expect(screen.getByText('117.21 € (22%)')).toBeInTheDocument();
+    // The recorded VAT amount only — no rate inferred from gross/vat
+    // (ADR-0044: a rate is a country-plugin decision, not a browser one).
+    expect(screen.getByText('117.21 €')).toBeInTheDocument();
+    expect(screen.queryByText(/22%/)).toBeNull();
     expect(screen.getByText('25.06.2026')).toBeInTheDocument();
     expect(screen.getByText('A-183')).toBeInTheDocument();
     // Document row is a REAL route (fixes the #expense-N dead-end class):
@@ -127,7 +130,7 @@ describe('ExpenseScreen', () => {
       '/books/documents/9',
     );
     // Bank is a status, not a navigation (no endpoint maps expense→tx):
-    expect(screen.getByText('🏦 Reconciled')).toBeInTheDocument();
+    expect(screen.getByText('Reconciled')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Reconciled/ })).toBeNull();
     // Posted state: read-only ADR-0009 hint, no Delete.
     expect(
@@ -296,7 +299,7 @@ describe('ExpenseScreen', () => {
     } as never);
     mountAt({ status: 'draft', currency: 'USD' }, 'draft');
     expect(await screen.findByText('−650.00 USD')).toBeInTheDocument();
-    expect(screen.getByText('117.21 USD (22%)')).toBeInTheDocument();
+    expect(screen.getByText('117.21 USD')).toBeInTheDocument();
     await userEvent.click(
       await screen.findByRole('button', { name: 'Submit for posting' }),
     );

@@ -1,0 +1,9 @@
+# Packet 07 — authoritative account and VAT reference UI
+
+Assigned AFTER packet08's real VAT API is accepted. Work only `/root/.cache/hbk-worktrees/accountant-ui`. Read exact API types, do not invent schema.
+
+Add Accounts and VAT codes under Settings and accessible desktop navigation; keep five primary phone tabs. Real typed API clients/query hooks: existing GET `/api/accounts` and `/:code`; new GET `/api/vat-codes?on=...`. Read-only, compact search/filter/pagination, clear loading/error/empty states, responsive320px. Code, human label, account type/currency/system-managed metadata. No made-up balance, activity, account numbering, hierarchy, create/edit action or selectable marker. Account detail shows actual metadata and link back. Do not fetch every voucher to fake account entries; a scoped ledger query can be added later if required.
+
+VAT date defaults today; date changes actually fetch that date and show response basis, never retain a stale date label over old rates. Plugin labels/meanings/dated or static rate limitations come from API. Legacy codes remain discoverable with legacy marker; kernel non-reportable sentinel is visibly distinct. Neutral fallback banner accurately says it is not a jurisdiction implementation. Show unsupported OSS limitation only from backend metadata, no client EU list or rate computation. Detail can be inline expanding row or route but must be accessible via keyboard, readable on phone and use the exact same response as the list.
+
+These are references, not manual tax/account overrides. Existing category picker remains authoritative for business drafts. Account/code links in later entry preview use these routes. Preserve old Settings/book URLs and mobile active state. Tests meaningful query/error/date-history behavior + build. No commit/push; stop.

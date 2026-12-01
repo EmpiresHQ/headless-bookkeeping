@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
+import { BadgeCheck, FileText, Paperclip } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
@@ -7,7 +8,7 @@ import {
   postExpense,
   type ExpenseDetail,
 } from '../api';
-import { absoluteDate, absoluteDateFromIso, vatRatePct } from '../inbox/format';
+import { absoluteDate, absoluteDateFromIso } from '../inbox/format';
 import { currencyMark, signedMoney } from '../lib/money';
 import { usePendingOperation } from '../lib/pendingOperation';
 import { useSheet } from '../lib/useSheet';
@@ -25,7 +26,7 @@ import { AmountText } from '../ui/AmountText';
 import { Button } from '../ui/Button';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { SkeletonRows } from '../ui/Feedback';
-import { KeyValue, ListGroup, ListRow, READABLE } from '../ui/List';
+import { KeyValue, ListRow } from '../ui/List';
 import { LoadError, RefetchError } from '../ui/LoadError';
 import { toastErr, toastOk } from '../ui/toast';
 import { statusChip } from './chips';
@@ -35,6 +36,7 @@ import { AttachDocumentSheet } from './AttachDocumentSheet';
 import { PendingApproval } from './PendingApproval';
 import { usePosting } from './posting';
 import { useScreenEntry } from '../lib/screenEntry';
+import { DocumentWorkspace } from '../documents/DocumentWorkspace';
 
 /** Honest history (Reality #2): built ONLY from exposed facts — created_at,
  *  the rejection log, and the reversed status. The correction's own date and
@@ -49,7 +51,7 @@ function History({
   rejectedAt: number | null;
 }) {
   return (
-    <ListGroup label="History">
+    <>
       {detail.status === 'reversed' && (
         <ListRow
           title="Corrected"
@@ -72,7 +74,7 @@ function History({
         }
         subtitle={absoluteDate(detail.created_at)}
       />
-    </ListGroup>
+    </>
   );
 }
 
@@ -138,7 +140,6 @@ export function ExpenseScreen() {
   const claimant = entityName(entitiesQ.data ?? [], detail.claimant_id);
   const listRow = (listQ.data ?? []).find((e) => e.id === detail.id);
   const doc = (docsQ.data ?? []).find((d) => d.id === detail.document_id);
-  const rate = vatRatePct(detail.gross_amount, detail.vat_amount);
   const rejection = rejectionQ.data ?? null;
 
   const onSubmitForPosting = () => {
@@ -180,7 +181,7 @@ export function ExpenseScreen() {
   };
 
   return (
-    <div className="mx-auto max-w-3xl pb-6">
+    <div className="mx-auto max-w-6xl pb-8">
       <ScreenHeader
         title="Expense"
         heading={`Expense #${detail.id}${supplier != null ? `, ${supplier}` : ''}`}
@@ -188,20 +189,6 @@ export function ExpenseScreen() {
       />
       {periodNotice}
       <RefetchError query={detailQ} />
-
-      <div className={`px-5 pb-4 pt-1 text-center ${READABLE}`}>
-        <AmountText
-          cents={-detail.gross_amount}
-          currency={detail.currency}
-          className="text-[30px]"
-        />
-        <p className="mt-1 text-[14px] text-ink-2">
-          {supplier != null
-            ? `${supplier} · ${detail.category}`
-            : detail.category}{' '}
-          <span className="align-[2px]">{statusChip(detail.status)}</span>
-        </p>
-      </div>
 
       {detail.status === 'draft' && rejection != null && (
         <div className="mx-3.5 mb-3.5 rounded-2xl bg-warn-bg px-4 py-3">
@@ -214,126 +201,162 @@ export function ExpenseScreen() {
         </div>
       )}
 
-      <ListGroup label="Facts">
-        <KeyValue k="Category" v={detail.category} />
-        <KeyValue
-          k="VAT"
-          v={`${fmtCents(detail.vat_amount)} ${currencyMark(detail.currency)}${rate != null ? ` (${rate}%)` : ''}`}
-        />
-        <KeyValue
-          k="Tax point"
-          v={absoluteDateFromIso(detail.tax_point_date)}
-        />
-        {supplier != null && <KeyValue k="Supplier" v={supplier} />}
-        {claimant != null && <KeyValue k="Paid by" v={claimant} />}
-        {detail.supplier_invoice_number != null && (
-          <KeyValue k="Invoice no." v={detail.supplier_invoice_number} />
-        )}
-        {detail.ai_confidence != null && (
-          <KeyValue k="AI confidence" v={detail.ai_confidence.toFixed(2)} />
-        )}
-        <KeyValue
-          k="Bank"
-          v={
-            listQ.data === undefined
-              ? '—'
-              : listRow?.reconciled === true
-                ? '🏦 Reconciled'
-                : 'Not matched'
-          }
-        />
-      </ListGroup>
-
-      {detail.document_id != null && (
-        <ListGroup label="Document">
-          <ListRow
-            to={`/books/documents/${detail.document_id}`}
-            leading={<span aria-hidden>📄</span>}
-            title={doc?.filename ?? 'Source document'}
-            subtitle="Open the document detail"
-          />
-        </ListGroup>
-      )}
-      {detail.document_id == null && (
-        <ListGroup label="Document">
-          <ListRow
-            leading={<span aria-hidden>📎</span>}
-            title="Attach receipt…"
-            subtitle="No source document yet — upload it or pick one from Documents"
-            onClick={() => attachSheet.open()}
-          />
-        </ListGroup>
-      )}
-
-      <History
-        detail={detail}
-        rejectedReason={
-          detail.status === 'draft'
-            ? (rejection?.rejected_reason ?? null)
-            : null
+      {/* Keyed by business identity: moving to another document starts on
+          Facts, never on the previous document's Source view. */}
+      <DocumentWorkspace
+        key={detail.id}
+        title={
+          supplier != null
+            ? `${supplier} · ${detail.category}`
+            : detail.category
         }
-        rejectedAt={
-          detail.status === 'draft' ? (rejection?.resolved_at ?? null) : null
+        status={statusChip(detail.status)}
+        amount={
+          <AmountText
+            cents={-detail.gross_amount}
+            currency={detail.currency}
+            className="text-[24px]"
+          />
+        }
+        sourceDocumentId={detail.document_id}
+        actions={
+          <div className="space-y-2">
+            {detail.status === 'draft' && (
+              <>
+                <Button
+                  className="w-full"
+                  busy={busy}
+                  onClick={onSubmitForPosting}
+                >
+                  Submit for posting
+                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="secondary"
+                    className="flex-1"
+                    disabled={busy}
+                    onClick={() => editSheet.open()}
+                  >
+                    Edit draft…
+                  </Button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setConfirmDelete(true)}
+                    className="min-h-11 px-2 text-[13px] font-semibold text-err underline-offset-2 hover:underline disabled:opacity-50"
+                  >
+                    Delete draft…
+                  </button>
+                </div>
+              </>
+            )}
+            {detail.status === 'pending' && (
+              <PendingApproval
+                objectType="expense"
+                objectId={detail.id}
+                noun="expense"
+                onReload={() => void detailQ.refetch()}
+              />
+            )}
+            {detail.status === 'posted' && (
+              <>
+                <Button
+                  variant="secondary"
+                  className="w-full"
+                  onClick={() => correctSheet.open()}
+                >
+                  Correct…
+                </Button>
+                <p className="text-center text-[12.5px] text-ink-2">
+                  A posted expense can’t be edited — change it with a
+                  correction.
+                </p>
+              </>
+            )}
+            {detail.status === 'reversed' && (
+              <p
+                ref={correctedRef}
+                tabIndex={-1}
+                className="text-center text-[12.5px] text-ink-2"
+              >
+                Already corrected — a posted expense can be corrected only once.
+                For further changes, ask your bookkeeper.
+              </p>
+            )}
+          </div>
+        }
+        facts={
+          <>
+            <KeyValue k="Category" v={detail.category} />
+            {/* The recorded VAT AMOUNT in the document's currency. A rate
+                inferred from gross/vat would be a browser tax calculation,
+                not a country-plugin decision (ADR-0044). */}
+            <KeyValue
+              k="VAT"
+              v={`${fmtCents(detail.vat_amount)} ${currencyMark(detail.currency)}`}
+            />
+            <KeyValue
+              k="Tax point"
+              v={absoluteDateFromIso(detail.tax_point_date)}
+            />
+            {supplier != null && <KeyValue k="Supplier" v={supplier} />}
+            {claimant != null && <KeyValue k="Paid by" v={claimant} />}
+            {detail.supplier_invoice_number != null && (
+              <KeyValue k="Invoice no." v={detail.supplier_invoice_number} />
+            )}
+            {detail.ai_confidence != null && (
+              <KeyValue k="AI confidence" v={detail.ai_confidence.toFixed(2)} />
+            )}
+            <KeyValue
+              k="Bank"
+              v={
+                listQ.data === undefined ? (
+                  '—'
+                ) : listRow?.reconciled === true ? (
+                  <span className="inline-flex items-center gap-1">
+                    <BadgeCheck className="h-4 w-4 text-ok" aria-hidden />
+                    Reconciled
+                  </span>
+                ) : (
+                  'Not matched'
+                )
+              }
+            />
+          </>
+        }
+        documentRows={
+          detail.document_id != null ? (
+            <ListRow
+              to={`/books/documents/${detail.document_id}`}
+              leading={<FileText className="h-4 w-4 text-ink-3" aria-hidden />}
+              title={doc?.filename ?? 'Source document'}
+              subtitle="Open the document detail"
+            />
+          ) : (
+            <ListRow
+              leading={<Paperclip className="h-4 w-4 text-ink-3" aria-hidden />}
+              title="Attach receipt…"
+              subtitle="No source document yet — upload it or pick one from Documents"
+              onClick={() => attachSheet.open()}
+            />
+          )
+        }
+        history={
+          <History
+            detail={detail}
+            rejectedReason={
+              detail.status === 'draft'
+                ? (rejection?.rejected_reason ?? null)
+                : null
+            }
+            rejectedAt={
+              detail.status === 'draft'
+                ? (rejection?.resolved_at ?? null)
+                : null
+            }
+          />
         }
       />
-
-      <div className="space-y-2 px-5 pt-2">
-        {detail.status === 'draft' && (
-          <>
-            <Button className="w-full" busy={busy} onClick={onSubmitForPosting}>
-              Submit for posting
-            </Button>
-            <Button
-              variant="secondary"
-              className="w-full"
-              disabled={busy}
-              onClick={() => editSheet.open()}
-            >
-              Edit draft…
-            </Button>
-            <Button
-              variant="danger"
-              className="w-full"
-              disabled={busy}
-              onClick={() => setConfirmDelete(true)}
-            >
-              Delete draft…
-            </Button>
-          </>
-        )}
-        {detail.status === 'pending' && (
-          <PendingApproval
-            objectType="expense"
-            objectId={detail.id}
-            noun="expense"
-            onReload={() => void detailQ.refetch()}
-          />
-        )}
-        {detail.status === 'posted' && (
-          <>
-            <Button
-              variant="secondary"
-              className="w-full"
-              onClick={() => correctSheet.open()}
-            >
-              Correct…
-            </Button>
-            <p className="text-center text-[12.5px] text-ink-2">
-              A posted expense can’t be edited — change it with a correction.
-            </p>
-          </>
-        )}
-        {detail.status === 'reversed' && (
-          <p
-            ref={correctedRef}
-            tabIndex={-1}
-            className="text-center text-[12.5px] text-ink-2"
-          >
-            Already corrected — a posted expense can be corrected only once. For
-            further changes, ask your bookkeeper.
-          </p>
-        )}
-      </div>
 
       <ConfirmDialog
         open={confirmDelete}
