@@ -1,0 +1,9 @@
+# Packet 09c — remove browser-owned tax defaults (ADR0044)
+
+CRITICAL existing behavior discovered during integration: `bank/format.ts` exports hardcoded STANDARD_VAT_RATE_PCT=22. New expense/invoice, bank expense, classify expense/invoice and credit-note create infer VAT from gross with it. This violates ADR0044 and is wrong for different dates/countries/treatments. Remove this behavior entirely, not replace22with24 or an API-fetched rate applied in JS.
+
+Scope: books/create.tsx useMoneyPair; CreditNoteCreateScreen; bank/TxCreateExpense; inbox/ClassifyExpenseSheet and ClassifyInvoiceSheet, their input-state tests and bank/format helpers. Preserve recorded/OCR VAT amounts as actual supplied facts, with untouched-only prefill. Without a recorded amount require the operator to enter the document VAT amount explicitly (including explicit0) before saving; do not silently initialize unknown VAT to0. Changing gross never overwrites a manually entered VAT amount. Keep money parsing/coherence validation, duplicate handling, guards, receipt/result/idempotency and pending-operation semantics. No new jurisdiction-specific list/calculation.
+
+For sales without an issued document, user enters saved accounting facts and later explicit backend preview validates/holds; do not promise backend-generated invoice tax where API doesn't support it. Explain VAT field in ordinary accounting language, not implementation details. Existing UI tests that depend on auto22 should be updated to explicitly fill the document VAT and still prove their original workflow; never delete meaningful safeguards to pass.
+
+Retire unused STANDARD_VAT_RATE_PCT/vatFromGross browser helpers if no real consumers remain; audit all web source for hardcoded rates, automatic deduction defaults, membership lists and derived-rate displays. Backend calculation unchanged. Focused affected tests, full web suite/build/lint after coordinator integration; no commit/push; stop.

@@ -194,6 +194,7 @@ export function DocumentsScreen() {
   };
 
   const restrictionsPresent =
+    query.counterpartyId !== null ||
     query.type !== 'all' ||
     query.q !== '' ||
     query.status !== 'all' ||
@@ -203,6 +204,7 @@ export function DocumentsScreen() {
   const reset = () => {
     const next = new URLSearchParams(params);
     for (const key of [
+      'counterparty',
       'type',
       'q',
       'status',
@@ -358,6 +360,21 @@ export function DocumentsScreen() {
             </button>
           )}
         </div>
+        {query.counterpartyId !== null && (
+          <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+              Counterparty:{' '}
+              {names.get(query.counterpartyId) ?? `#${query.counterpartyId}`}
+            </span>
+            <button
+              type="button"
+              className="min-h-11 px-2 font-semibold text-accent"
+              onClick={() => setFilter('counterparty', null)}
+            >
+              Clear counterparty
+            </button>
+          </div>
+        )}
         {rangeProblem(query) !== null && (
           <p role="alert" className="text-[12px] font-semibold text-err">
             {rangeProblem(query)}

@@ -75,6 +75,7 @@ const naming = (row: { counterpartyId: number | null }) =>
     : `Supplier ${row.counterpartyId}`;
 
 const query = (over: Partial<RegisterQuery> = {}): RegisterQuery => ({
+  counterpartyId: null,
   type: 'all',
   q: '',
   status: 'all',
@@ -407,4 +408,15 @@ it('does not present an inexact integer total as money', () => {
       { currency: 'EUR', cents: Number.MAX_SAFE_INTEGER + 1 },
     ]),
   ).toBe('Total exceeds exact range (EUR)');
+});
+
+it('counterparty drilldown uses identity rather than an ambiguous name', () => {
+  const rows = registerRows(
+    [expense(1, { supplier_id: 7 }), expense(2, { supplier_id: 8 })],
+    [],
+  );
+  const q = parseRegisterQuery(new URLSearchParams('counterparty=7'));
+  expect(
+    filterRegister(rows, q, () => 'Same Company').map((r) => r.id),
+  ).toEqual([1]);
 });

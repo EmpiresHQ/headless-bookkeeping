@@ -167,7 +167,7 @@ function EntityCard({ entity }: { entity: Entity }) {
     });
   };
 
-  const bookingsQuery = `q=${encodeURIComponent(entity.name).replace(/%20/g, '+')}`;
+  const bookingsQuery = `counterparty=${entity.id}`;
 
   return (
     <>
@@ -220,8 +220,8 @@ function EntityCard({ entity }: { entity: Entity }) {
             <ListRow
               to={
                 entity.role === 'supplier'
-                  ? `/books?seg=expenses&${bookingsQuery}`
-                  : `/books?seg=invoices&${bookingsQuery}`
+                  ? `/documents?type=acquisitions&${bookingsQuery}`
+                  : `/documents?type=sales&${bookingsQuery}`
               }
               title={`${stats.label} · ${stats.count}`}
               subtitle="Posted and pending — drafts not counted"

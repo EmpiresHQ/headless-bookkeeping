@@ -152,6 +152,21 @@ describe('DocumentsScreen', () => {
     expect(screen.getByRole('radio', { name: 'Acquisitions' })).toBeChecked();
   });
 
+  it('shows and clears the counterparty identity filter from a directory drilldown', async () => {
+    vi.mocked(api.getExpenses).mockResolvedValue([
+      expense(1, { supplier_id: 7 }),
+      expense(2, { supplier_id: 8 }),
+    ]);
+    const router = mount('/documents?counterparty=7');
+    await screen.findByText('Showing 1–1 of 1 documents');
+    expect(screen.getByText('Counterparty: #7')).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Clear counterparty' }),
+    );
+    await screen.findByText('Showing 1–2 of 2 documents');
+    expect(router.state.location.search).not.toContain('counterparty');
+  });
+
   it('hides cancelled acquisitions until asked for them', async () => {
     vi.mocked(api.getExpenses).mockResolvedValue([
       expense(1),

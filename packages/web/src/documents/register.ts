@@ -127,6 +127,7 @@ export function matchesRegisterQuery(
 }
 
 export interface RegisterQuery {
+  counterpartyId: number | null;
   type: RegisterType;
   q: string;
   status: StatusFilter;
@@ -148,7 +149,7 @@ export interface RegisterQuery {
 const intParam = (raw: string | null, min: number): number | null => {
   if (raw === null || !/^\d+$/.test(raw)) return null;
   const n = Number(raw);
-  return n >= min ? n : null;
+  return Number.isSafeInteger(n) && n >= min ? n : null;
 };
 
 const dateParam = (raw: string | null): string | null =>
@@ -169,6 +170,7 @@ export function parseRegisterQuery(params: URLSearchParams): RegisterQuery {
   const to = dateParam(rawTo);
   const reversed = from !== null && to !== null && from > to;
   return {
+    counterpartyId: intParam(params.get('counterparty'), 1),
     type: REGISTER_TYPES.includes(rawType as RegisterType)
       ? (rawType as RegisterType)
       : 'all',
@@ -213,6 +215,8 @@ export function filterRegister(
 ): RegisterRow[] {
   return rows.filter(
     (r) =>
+      (query.counterpartyId === null ||
+        r.counterpartyId === query.counterpartyId) &&
       (query.includeCancelled || !r.cancelled) &&
       (query.type === 'all' ||
         (query.type === 'acquisitions' && r.kind === 'acquisition') ||
