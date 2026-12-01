@@ -101,6 +101,21 @@ const SettingsScreen = lazyScreen(() =>
     default: m.SettingsScreen,
   })),
 );
+const AccountsScreen = lazyScreen(() =>
+  import('../settings/AccountsScreen').then((m) => ({
+    default: m.AccountsScreen,
+  })),
+);
+const AccountScreen = lazyScreen(() =>
+  import('../settings/AccountScreen').then((m) => ({
+    default: m.AccountScreen,
+  })),
+);
+const VatCodesScreen = lazyScreen(() =>
+  import('../settings/VatCodesScreen').then((m) => ({
+    default: m.VatCodesScreen,
+  })),
+);
 const OrganizationScreen = lazyScreen(() =>
   import('../settings/OrganizationScreen').then((m) => ({
     default: m.OrganizationScreen,
@@ -220,6 +235,11 @@ export function buildRoutes(): RouteObject[] {
         { path: '/settings/organization', element: <OrganizationScreen /> },
         { path: '/settings/entities', element: <EntitiesScreen /> },
         { path: '/settings/entities/:id', element: <EntityScreen /> },
+        // Read-only reference directories (packet 07). Static ':code' after
+        // the exact route is route-ranking, not order-dependent.
+        { path: '/settings/accounts', element: <AccountsScreen /> },
+        { path: '/settings/accounts/:code', element: <AccountScreen /> },
+        { path: '/settings/vat-codes', element: <VatCodesScreen /> },
         { path: '/settings/categories', element: <CategoriesScreen /> },
         { path: '/settings/enroll', element: <EnrollScreen /> },
         { path: '/settings/mailbox', element: <MailboxScreen /> },

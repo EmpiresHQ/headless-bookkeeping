@@ -414,6 +414,8 @@ describe('unknown address', () => {
       '/bank',
       '/reports',
       '/settings/entities',
+      '/settings/accounts',
+      '/settings/vat-codes',
       '/settings',
     ]);
     fireEvent.click(sections.getByRole('link', { name: 'Documents' }));

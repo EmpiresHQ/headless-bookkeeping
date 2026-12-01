@@ -1,9 +1,11 @@
 import {
   BarChart3,
+  BookMarked,
   BookOpen,
   Inbox,
   Landmark,
   LayoutDashboard,
+  Percent,
   Settings,
   Users,
   type LucideIcon,
@@ -22,6 +24,10 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/bank', label: 'Bank', Icon: Landmark },
   { to: '/reports', label: 'Reports', Icon: BarChart3 },
   { to: '/settings/entities', label: 'Counterparties', Icon: Users },
+  // Read-only reference directories (packet 07). They live under Settings and
+  // stay off the five phone tabs (MOBILE_NAV_ITEMS is an explicit allow-list).
+  { to: '/settings/accounts', label: 'Accounts', Icon: BookMarked },
+  { to: '/settings/vat-codes', label: 'VAT codes', Icon: Percent },
   { to: '/settings', label: 'Settings', Icon: Settings },
 ];
 
@@ -36,7 +42,14 @@ export const MOBILE_NAV_ITEMS = NAV_ITEMS.filter((item) =>
 export function navIsActive(to: string, pathname: string): boolean {
   if (to === '/documents')
     return pathname === '/documents' || pathname.startsWith('/books');
-  if (to === '/settings' && pathname.startsWith('/settings/entities'))
-    return false;
+  // A settings SUB-page belongs to its own nav entry: the plain Settings row
+  // must not light up alongside it (and vice versa).
+  if (to === '/settings') {
+    return !NAV_ITEMS.some(
+      (item) =>
+        item.to !== '/settings' &&
+        (pathname === item.to || pathname.startsWith(`${item.to}/`)),
+    );
+  }
   return pathname === to || pathname.startsWith(`${to}/`);
 }

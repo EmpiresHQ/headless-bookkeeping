@@ -66,6 +66,16 @@ export function SettingsScreen() {
           title="Categories"
           subtitle="Read-only — set by your organization’s country"
         />
+        <ListRow
+          to="/settings/accounts"
+          title="Accounts"
+          subtitle="Read-only chart of accounts"
+        />
+        <ListRow
+          to="/settings/vat-codes"
+          title="VAT codes"
+          subtitle="Read-only — the active country plugin’s codes"
+        />
       </ListGroup>
       <ListGroup label="Intake">
         <ListRow
