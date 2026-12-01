@@ -467,8 +467,14 @@ describe('TxScreen state composition', () => {
     fireEvent.change(await screen.findByPlaceholderText(/Website build/), {
       target: { value: 'Website build, delivery March' },
     });
-    // The 24 EUR inside the 124 is shown before anything is posted.
-    expect(await screen.findByText(/24\.00 € of VAT/)).toBeInTheDocument();
+    // Naming the supply does not silently select the first backend treatment.
+    expect(screen.getByLabelText('VAT treatment')).toHaveValue('');
+    const pending = screen.getAllByRole('button', { name: confirmName });
+    expect(pending[pending.length - 1]).toBeDisabled();
+    expect(screen.queryByText(/24\.00 € of VAT/)).toBeNull();
+    fireEvent.change(screen.getByLabelText('VAT treatment'), {
+      target: { value: 'EE_OUTPUT_24' },
+    });
 
     const confirms = screen.getAllByRole('button', { name: confirmName });
     fireEvent.click(confirms[confirms.length - 1]);

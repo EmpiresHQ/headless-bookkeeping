@@ -8,3 +8,5 @@ Only implementation worktree. Read ADR0044 and Fable audit `/tmp/hbk-client-tax-
 - Audit changed currency receipts/labels for tx.currency, including whole-fee result; no implicit EUR.
 
 Focused bank tests/build/lint and desktop/mobile sheet inspection. No commit/push; report changes and stop.
+
+Coordinator completed the PrepaymentSheet portion: no browser VAT arithmetic, explicit currently available treatment choice, no default first code, no hardcoded Estonian invoice deadline, currency-correct disposition captions. TxScreen/return-history33 tests and typecheck/lint passed. Remaining09d is TxCreateExpense explicit VAT/evidence and whole-line zero-VAT fee confirmation; preserve separate evidenced conversion-fee behavior.

@@ -5,7 +5,7 @@ import {
   type AdvanceTaxTreatment,
   type BankTransaction,
 } from '../api';
-import { signedEuros } from '../lib/money';
+import { currencyMark, signedMoney } from '../lib/money';
 import { useUnsavedChanges } from '../lib/unsavedChanges';
 import { ActionBar } from '../ui/ActionBar';
 import { Button } from '../ui/Button';
@@ -85,7 +85,7 @@ export function OtherSheet({
     if (feeAvailable && evidencedFee === null) {
       options.push({
         label: 'Bank fee',
-        sub: `Bank-fee expense, VAT 0 · ${fmtCents(tx.amount)} €`,
+        sub: `Bank-fee expense, VAT 0 · ${fmtCents(tx.amount)} ${currencyMark(tx.currency)}`,
         onPick: onFee,
       });
     }
@@ -103,7 +103,7 @@ export function OtherSheet({
   if (tx.amount !== 0 && !hasMatches) {
     options.push({
       label: 'Prepayment',
-      sub: `Whole line on account · ${fmtCents(Math.abs(tx.amount))} €`,
+      sub: `Whole line on account · ${fmtCents(Math.abs(tx.amount))} ${currencyMark(tx.currency)}`,
       onPick: onPrepayment,
     });
   }
@@ -177,7 +177,8 @@ export function PersonalSheet({
       busy={busy}
     >
       <p className="px-7 pb-2.5 text-center text-[12px] text-ink-2">
-        {tx.description ?? 'Bank line'} · {fmtCents(tx.amount)} €
+        {tx.description ?? 'Bank line'} · {fmtCents(tx.amount)}{' '}
+        {currencyMark(tx.currency)}
       </p>
       <div className="mx-4 mb-3 rounded-[13px] bg-warn-bg px-3.5 py-2.5 text-[12px] leading-[1.45] text-warn-deep">
         <b className="mb-0.5 block text-[11px] uppercase tracking-wide">
@@ -254,21 +255,15 @@ export function PrepaymentSheet({
     },
   });
 
-  const effectiveVatCode = vatCode || vatTreatments[0]?.vat_code || '';
-  const rate = vatTreatments.find(
-    (t) => t.vat_code === effectiveVatCode,
-  )?.rate_permille;
-  // The VAT inside the money received, at the rate in force on its date.
-  const vatCents =
-    rate === undefined
-      ? null
-      : Math.round((Math.abs(tx.amount) * rate) / (1000 + rate));
-
+  // The operator chooses an available treatment; list order is never a tax decision.
+  const effectiveVatCode = vatCode;
   const taxableIncomplete =
     treatment === 'taxable_supply' &&
-    (supply.trim() === '' || effectiveVatCode === '');
+    (supply.trim() === '' ||
+      !vatTreatments.some((t) => t.vat_code === vatCode));
 
   const submit = () => {
+    if (taxableIncomplete) return;
     if (!incoming) return onConfirm(undefined, guard.release);
     if (treatment === 'unresolved') return onConfirm(undefined, guard.release);
     onConfirm(
@@ -296,7 +291,7 @@ export function PrepaymentSheet({
     >
       <p className="px-7 pb-2.5 text-center text-[12px] text-ink-2">
         {tx.description ?? 'Bank line'} · {incoming ? '+' : '−'}
-        {abs} €
+        {abs} {currencyMark(tx.currency)}
       </p>
 
       {incoming && (
@@ -343,6 +338,7 @@ export function PrepaymentSheet({
                   onChange={(e) => setVatCode(e.target.value)}
                   disabled={vatTreatments.length === 0}
                 >
+                  <option value="">Choose a VAT treatment…</option>
                   {vatTreatments.map((t) => (
                     <option key={t.vat_code} value={t.vat_code}>
                       {t.rate_permille / 10}% · {t.vat_code}
@@ -352,7 +348,7 @@ export function PrepaymentSheet({
               </Field>
               <Field
                 label="Advance invoice number (if issued)"
-                hint="Estonia expects the advance invoice within 7 days of the payment; the number is needed before the VAT return is filed."
+                hint="Copy the number from the advance invoice, if one has been issued."
               >
                 <TextInput
                   value={documentNumber}
@@ -370,37 +366,33 @@ export function PrepaymentSheet({
           What happens
         </b>
         {!incoming &&
-          `Records the whole ${abs} € as a supplier prepayment (money paid on account). Applying it to the supplier’s bill isn’t available in this app — once the bill is booked, ask your bookkeeper to apply it.`}
+          `Records the whole ${abs} ${currencyMark(tx.currency)} as a supplier prepayment (money paid on account). Applying it to the supplier’s bill isn’t available in this app — once the bill is booked, ask your bookkeeper to apply it.`}
         {incoming && treatment === 'taxable_supply' && (
           <>
-            Records {abs} € received as an advance on that supply.{' '}
-            {vatCents === null
-              ? 'Its VAT is declared on the date the money arrived.'
-              : `${fmtCents(vatCents)} € of VAT is declared on the date the money arrived`}
-            {vatCents === null
-              ? ''
-              : `, and ${fmtCents(Math.abs(tx.amount) - vatCents)} € is owed to the customer until the invoice.`}{' '}
-            When the advance is applied to the final invoice, that VAT is
-            released so it isn’t declared twice. Applying it isn’t available in
-            this app — ask your bookkeeper to apply it when you issue the final
-            invoice.
+            Records {abs} {currencyMark(tx.currency)} received as an advance on
+            that supply. The tax treatment and resulting entries are checked
+            before recording. When the advance is applied to the final invoice,
+            that VAT is released so it isn’t declared twice. Applying it isn’t
+            available in this app — ask your bookkeeper to apply it when you
+            issue the final invoice.
           </>
         )}
         {incoming && treatment === 'non_taxable_deposit' && (
           <>
-            Records the whole {abs} € as a deposit held for the customer. No VAT
-            is declared, because no supply is being paid for. Applying it to an
-            invoice isn’t available in this app — ask your bookkeeper to apply
-            it when you issue the invoice.
+            Records the whole {abs} {currencyMark(tx.currency)} as a deposit
+            held for the customer. No VAT is declared, because no supply is
+            being paid for. Applying it to an invoice isn’t available in this
+            app — ask your bookkeeper to apply it when you issue the invoice.
           </>
         )}
         {incoming && treatment === 'unresolved' && (
           <>
-            Records the {abs} € received, but HOLDS it: until somebody says
-            whether it pays for a supply, it cannot settle an invoice and the
-            VAT return for this period cannot be filed. If you know what it is,
-            choose one of the options above now — afterwards, ask your
-            bookkeeper to classify it; that isn’t available in this app.
+            Records the {abs} {currencyMark(tx.currency)} received, but HOLDS
+            it: until somebody says whether it pays for a supply, it cannot
+            settle an invoice and the VAT return for this period cannot be
+            filed. If you know what it is, choose one of the options above now —
+            afterwards, ask your bookkeeper to classify it; that isn’t available
+            in this app.
           </>
         )}
       </div>
@@ -423,7 +415,7 @@ export function PrepaymentSheet({
           onClick={submit}
         >
           Record prepayment · {incoming ? '+' : '−'}
-          {abs} €
+          {abs} {currencyMark(tx.currency)}
         </Button>
       </div>
     </Sheet>
@@ -451,7 +443,7 @@ export function IncomingOpen({
       </div>
       <ActionBar>
         <Button className="h-[46px] w-full" onClick={onPrepayment}>
-          Record prepayment · {signedEuros(tx.amount)}
+          Record prepayment · {signedMoney(tx.amount, tx.currency)}
         </Button>
       </ActionBar>
     </>
