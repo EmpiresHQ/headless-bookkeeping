@@ -19,6 +19,8 @@ import { Pass2AgentService } from './pass2-agent.service';
 import { IntakeWorkflowService } from './intake-workflow.service';
 import { ProcessingGate } from './processing-gate';
 import { AuditLogModule } from '../audit-log/audit-log.module';
+import { TaxFactSuggestionController } from './tax-fact-suggestions/tax-fact-suggestion.controller';
+import { TaxFactSuggestionService } from './tax-fact-suggestions/tax-fact-suggestion.service';
 
 /**
  * AiModule — registers the Mastra runtime + tool layer, the Pass 2 agent
@@ -59,7 +61,9 @@ import { AuditLogModule } from '../audit-log/audit-log.module';
     // imports BankModule (for BankIngestionService used in intake workflow).
     forwardRef(() => BankModule),
   ],
+  controllers: [TaxFactSuggestionController],
   providers: [
+    TaxFactSuggestionService,
     MastraService,
     ProposeDraftService,
     Pass2AgentService,
@@ -67,6 +71,7 @@ import { AuditLogModule } from '../audit-log/audit-log.module';
     ProcessingGate,
   ],
   exports: [
+    TaxFactSuggestionService,
     MastraService,
     ProposeDraftService,
     Pass2AgentService,

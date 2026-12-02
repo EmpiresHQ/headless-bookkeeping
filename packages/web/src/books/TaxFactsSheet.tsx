@@ -9,6 +9,8 @@ import { Field, PendingFieldset, SelectInput, TextInput } from '../ui/Form';
 import { Sheet } from '../ui/Sheet';
 import { toastOk } from '../ui/toast';
 import type { EuVatFacts } from './taxFacts';
+import { TaxFactSuggestions, canSuggest } from './TaxFactSuggestions';
+import type { TaxFactSuggestion } from './taxSuggestions';
 
 /**
  * What the SAVE sends for the facts: a selection with no recorded fact at all
@@ -193,6 +195,7 @@ export function TaxFactsSheet({
     return rest;
   });
   const [facts, setFacts] = useState(baseline);
+  const [confirmationSession] = useState(() => crypto.randomUUID());
   // Journey legs and per-country distances are separate rows so an unfinished
   // row stays visible (and is validated) instead of being silently dropped.
   const [baselineLegs] = useState<LegDraft[]>(() =>
@@ -295,12 +298,71 @@ export function TaxFactsSheet({
     specialValid &&
     Object.values(countryErrors).every((value) => value === null);
   const extra = Object.keys(baseline).filter((key) => !EDITED.has(key));
+  function isSessionConfirmation(reference: string): boolean {
+    try {
+      const parsed: unknown = JSON.parse(reference);
+      return (
+        typeof parsed === 'object' &&
+        parsed !== null &&
+        'confirmationSession' in parsed &&
+        parsed.confirmationSession === confirmationSession
+      );
+    } catch {
+      return false;
+    }
+  }
   function setFact<K extends keyof EuVatFacts>(key: K, value: EuVatFacts[K]) {
+    const confirmedAt = new Date().toISOString();
     setFacts((current) => {
       const next = { ...current };
       if (value === undefined) delete next[key];
       else next[key] = value;
+      const sessionEvidence = (
+        e: NonNullable<EuVatFacts['evidence']>[number],
+      ) => e.fact === key && isSessionConfirmation(e.reference);
+      if (value !== current[key] && current.evidence?.some(sessionEvidence)) {
+        next.evidence = current.evidence.filter((e) => !sessionEvidence(e));
+        if (value !== undefined && value !== baseline[key]) {
+          next.evidence.push({
+            fact: key,
+            source: 'human',
+            reference: JSON.stringify({
+              origin: 'human_edit_ai_tax_fact_suggestion_v1',
+              confirmationSession,
+              value,
+            }),
+            confirmedAt,
+          });
+        }
+        if (next.evidence.length === 0 && baseline.evidence === undefined)
+          delete next.evidence;
+      }
       return next;
+    });
+  }
+  function confirmSuggestion(suggestion: TaxFactSuggestion) {
+    const reference = JSON.stringify({
+      origin: 'ai_tax_fact_suggestion_v1',
+      confirmationSession,
+      value: suggestion.value,
+      evidence: suggestion.evidence,
+    });
+    const confirmedAt = new Date().toISOString();
+    setFacts((current) => {
+      if (!canSuggest(current, suggestion.field)) return current;
+      return {
+        ...current,
+        [suggestion.field]: suggestion.value,
+        evidence: [
+          ...(current.evidence ?? []),
+          {
+            fact: suggestion.field,
+            source: 'human' as const,
+            reference,
+            confirmedAt,
+          },
+        ],
+      };
     });
   }
   function save() {
@@ -378,6 +440,14 @@ export function TaxFactsSheet({
             <p role="status">This expense can no longer be edited.</p>
           )}
           <fieldset disabled={!editable} className="min-w-0 space-y-4">
+            {editable && (
+              <TaxFactSuggestions
+                detail={detail}
+                facts={facts}
+                open={open}
+                onConfirm={confirmSuggestion}
+              />
+            )}
             <Choice
               label="Supply type"
               value={facts.supplyType}

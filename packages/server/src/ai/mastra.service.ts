@@ -5,6 +5,7 @@ import { ExpensesService } from '../expenses/expenses.service';
 import { PluginLoader } from '../plugins/plugin-loader.service';
 import { OrganizationService } from '../organization/organization.service';
 import { AgentConfigService } from './agent-config.service';
+import { TAX_FACT_SUGGESTION_INSTRUCTIONS } from './tax-fact-suggestions/tax-fact-suggestion.schema';
 import { CategoryService } from '../categories/category.service';
 import {
   withCategoryList,
@@ -171,6 +172,24 @@ export class MastraService {
       name: 'Triage Classification Agent',
       instructions:
         finalInstructions + '\n\n' + CLASSIFICATION_CONTEXT_CONTRACT,
+      model,
+    });
+  }
+
+  /**
+   * Build the tax-fact SUGGESTION agent fresh from current settings.
+   *
+   * Tool-less and read-only: it only PROPOSES EuVatFacts observations for a
+   * human to confirm. It reuses the operator's `triage_classification` model
+   * choice (the same inference endpoint/model as triage) but NOT that agent's
+   * prompt, which demands a full booking classification.
+   */
+  async buildTaxFactSuggestionAgent(): Promise<Agent> {
+    const model = await this.config.resolveModelConfig('triage_classification');
+    return new Agent({
+      id: 'tax-fact-suggestion-agent',
+      name: 'Tax Fact Suggestion Agent',
+      instructions: TAX_FACT_SUGGESTION_INSTRUCTIONS,
       model,
     });
   }
