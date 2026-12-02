@@ -1,15 +1,9 @@
-import {
-  fmtCents,
-  type Expense,
-  type PeriodWarning,
-  type ReportingPeriod,
-} from '../api';
-import { signedEuros } from '../lib/money';
+import { type Expense, type PeriodWarning, type ReportingPeriod } from '../api';
+import { formatTotals, totalsByCurrency } from '../books/listOrder';
 import { useSheet } from '../lib/useSheet';
 import { entityName, shortDate } from '../queries/books';
 import {
-  INF_THRESHOLD_NET,
-  infGapCandidates,
+  expensesMissingInvoiceNumbers,
   periodExpenses,
   periodInvoices,
   usePeriodWarnings,
@@ -32,13 +26,9 @@ type PeriodProp = Pick<
   'id' | 'start_date' | 'end_date' | 'status' | 'filed_at'
 >;
 
-/**
- * INF annex gaps — client-DERIVED (no JSON endpoint exposes INF rows,
- * Reality #11): live in-period expenses of ≥-threshold suppliers with no
- * supplier invoice number. Labeled as an approximation; the fix is real
- * (Reality #12) and only offered while the period is open.
- */
-export function InfGapsSection({ period }: { period: PeriodProp }) {
+/** Missing supplier document numbers, independent of tax-report eligibility.
+ * The fix remains available only while the period is open. */
+export function InvoiceNumbersSection({ period }: { period: PeriodProp }) {
   const expensesQ = useExpenses();
   const entitiesQ = useEntities();
   const fix = useSheet<Expense>();
@@ -48,7 +38,7 @@ export function InfGapsSection({ period }: { period: PeriodProp }) {
   // derived only from a list that actually loaded; the status is explicit.
   const gaps =
     expensesQ.data !== undefined
-      ? infGapCandidates(expensesQ.data, period)
+      ? expensesMissingInvoiceNumbers(expensesQ.data, period)
       : [];
   const state = checkState([expensesQ]);
   const locked = period.status === 'locked';
@@ -61,24 +51,25 @@ export function InfGapsSection({ period }: { period: PeriodProp }) {
   // keep the sheet mount reachable regardless.
   return (
     <>
-      <CheckNotice what="INF invoice numbers" queries={[expensesQ]} />
+      <CheckNotice what="supplier invoice numbers" queries={[expensesQ]} />
       {gaps.length === 0 && expensesQ.data !== undefined && (
         <p className="mx-6 mb-3.5 text-[12.5px] text-ink-2">
           {state === 'checked'
-            ? 'INF annex — no supplier invoice numbers missing in this period.'
-            : 'INF annex — none missing in the last loaded result; not confirmed current.'}
+            ? 'No supplier invoice numbers missing from the recorded purchases in this period.'
+            : 'No missing supplier invoice numbers in the last loaded result; not confirmed current.'}
         </p>
       )}
       {gaps.length > 0 && (
         <>
-          <GroupLabel>INF annex — invoice numbers to add</GroupLabel>
+          <GroupLabel>Supplier invoice numbers to add</GroupLabel>
           <ListGroup>
             {gaps.map((e) => {
               const supplier = entityName(entities, e.supplier_id);
               const subtitle = `${e.category} · ${shortDate(e.tax_point_date)} · no invoice number`;
               const trailing = (
                 <AmountText
-                  cents={-e.gross_amount}
+                  cents={-(e.effective_gross_amount ?? e.gross_amount)}
+                  currency={e.currency}
                   className="block text-[14px]"
                 />
               );
@@ -102,8 +93,8 @@ export function InfGapsSection({ period }: { period: PeriodProp }) {
           </ListGroup>
           <p className="mx-6 -mt-2 mb-3.5 text-[12px] text-ink-2">
             {locked
-              ? 'The period is locked — numbers can no longer be edited here; the filed INF is what it is.'
-              : `The INF annex itemises suppliers with over ${fmtCents(INF_THRESHOLD_NET)} € of purchases this period — these entries have no supplier invoice number yet. The downloaded KMD stays the authority.`}
+              ? 'The period is locked — numbers can no longer be edited here.'
+              : 'Check the source documents and add invoice numbers where present. This list checks document completeness; the generated declaration determines which purchases are reportable.'}
           </p>
         </>
       )}
@@ -220,8 +211,16 @@ export function InPeriodSection({ period }: { period: PeriodProp }) {
     );
   }
 
-  const purchasesTotal = purchases.reduce((s, e) => s + e.gross_amount, 0);
-  const salesTotal = sales.reduce((s, i) => s + i.gross_amount, 0);
+  const purchasesTotal = totalsByCurrency(
+    purchases,
+    (e) => -(e.effective_gross_amount ?? e.gross_amount),
+    (e) => e.currency,
+  );
+  const salesTotal = totalsByCurrency(
+    sales,
+    (i) => i.gross_amount,
+    (i) => i.currency,
+  );
 
   return (
     <>
@@ -230,8 +229,9 @@ export function InPeriodSection({ period }: { period: PeriodProp }) {
         <ListGroup
           label={
             <GroupHeader
+              wrap
               label="Sales in this period"
-              trailing={`${signedEuros(salesTotal)} · ${sales.length}`}
+              trailing={`${formatTotals(salesTotal)} · ${sales.length}`}
             />
           }
         >
@@ -244,6 +244,7 @@ export function InPeriodSection({ period }: { period: PeriodProp }) {
               trailing={
                 <AmountText
                   cents={i.gross_amount}
+                  currency={i.currency}
                   showSign
                   className="block text-[14px]"
                 />
@@ -256,8 +257,9 @@ export function InPeriodSection({ period }: { period: PeriodProp }) {
         <ListGroup
           label={
             <GroupHeader
+              wrap
               label="Purchases in this period"
-              trailing={`${signedEuros(-purchasesTotal)} · ${purchases.length}`}
+              trailing={`${formatTotals(purchasesTotal)} · ${purchases.length}`}
             />
           }
         >
@@ -269,7 +271,8 @@ export function InPeriodSection({ period }: { period: PeriodProp }) {
               subtitle={`${e.category} · ${shortDate(e.tax_point_date)}`}
               trailing={
                 <AmountText
-                  cents={-e.gross_amount}
+                  cents={-(e.effective_gross_amount ?? e.gross_amount)}
+                  currency={e.currency}
                   className="block text-[14px]"
                 />
               }

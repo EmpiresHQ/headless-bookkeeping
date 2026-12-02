@@ -53,7 +53,7 @@ export function CreateEntitySheet({
 }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const op = usePendingOperation('Add entity');
+  const op = usePendingOperation('Add counterparty');
   const busy = op.pending;
   const [role, setRole] = useState<EntityRole>(defaultRole);
   const [name, setName] = useState('');
@@ -75,7 +75,7 @@ export function CreateEntitySheet({
   };
   const [baseline] = useState(values);
   const guard = useUnsavedChanges({
-    label: 'Add entity',
+    label: 'Add counterparty',
     active: open,
     values,
     baseline,
@@ -131,7 +131,7 @@ export function CreateEntitySheet({
     <Sheet
       open={open}
       onOpenChange={guardedOnOpenChange}
-      title="Add entity"
+      title="Add counterparty"
       guard={guard}
       busy={busy}
     >

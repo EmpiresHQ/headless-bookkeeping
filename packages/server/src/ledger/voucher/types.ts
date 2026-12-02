@@ -83,6 +83,9 @@ export interface DraftVoucher {
    * service then snapshots the basis at prepare time instead.
    */
   measured_basis?: OrganizationBasisRow;
+  /** Display provenance from projection's captured basis, including a plugin
+   * default. Not persisted, accepted as authority or used by posting guards. */
+  measured_base_currency?: string;
   tax_point_date: string;
   lines: DraftVoucherLine[];
   /**

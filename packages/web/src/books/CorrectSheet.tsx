@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type RefObject } from 'react';
 import { correctExpense, correctInvoice, type CorrectionRequest } from '../api';
-import { centsToEuroInput, eurosToCents } from '../lib/money';
+import { centsToEuroInput, eurosToCents, currencyMark } from '../lib/money';
 import { usePendingOperation } from '../lib/pendingOperation';
 import { useUnsavedChanges } from '../lib/unsavedChanges';
 import { invalidateBooks } from '../queries/books';
@@ -41,6 +41,7 @@ export function CorrectSheet({
   objectId,
   grossCents,
   vatCents,
+  currency,
   category,
   onDone,
   returnFocusFallback,
@@ -51,6 +52,7 @@ export function CorrectSheet({
   objectId: number;
   grossCents: number;
   vatCents: number;
+  currency: string;
   /** Current category — expenses only; invoices pass undefined. */
   category?: string;
   onDone: () => void;
@@ -123,7 +125,7 @@ export function CorrectSheet({
             );
           } else {
             toastOk(
-              `Correction posted · ${sign}${centsToEuroInput(submittedGross as number)} €`,
+              `Correction posted · ${sign}${centsToEuroInput(submittedGross as number)} ${currencyMark(currency)}`,
             );
           }
           guard.release();
@@ -186,14 +188,14 @@ export function CorrectSheet({
           <>
             {kind === 'financial' && (
               <>
-                <Field label="New gross (€)">
+                <Field label={`New gross (${currencyMark(currency)})`}>
                   <TextInput
                     inputMode="decimal"
                     value={gross}
                     onChange={(e) => setGross(e.target.value)}
                   />
                 </Field>
-                <Field label="New VAT (€)">
+                <Field label={`New VAT (${currencyMark(currency)})`}>
                   <TextInput
                     inputMode="decimal"
                     value={vat}
@@ -241,7 +243,7 @@ export function CorrectSheet({
             >
               {`Post correction · ${sign}${
                 grossParsed !== null ? centsToEuroInput(grossParsed) : gross
-              } €`}
+              } ${currencyMark(currency)}`}
             </Button>
           </>
         )}

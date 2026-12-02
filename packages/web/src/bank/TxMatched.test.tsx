@@ -27,17 +27,6 @@ import { AppToaster } from '../ui/toast';
 import { TxMatched } from './TxMatched';
 import { UnsavedChangesProvider } from '../lib/unsavedChanges';
 
-const TX = {
-  id: 9,
-  transaction_date: '2026-06-24',
-  description: 'ELISA arve 6/2026',
-  amount: -3500,
-  currency: 'EUR',
-  counterparty_iban: null,
-  counterparty_descriptor: null,
-  reference: null,
-  status: 'open',
-} as const;
 const RECON = {
   bankTransactionId: 9,
   amountBase: 3500,
@@ -64,7 +53,7 @@ describe('TxMatched', () => {
       <UnsavedChangesProvider onUnauthorized={() => undefined}>
         <TxMatched
           statementId={3}
-          tx={TX as never}
+          baseCurrency="EUR"
           active={[ACTIVE as never]}
           staged={[]}
           recon={RECON as never}
@@ -109,7 +98,7 @@ describe('TxMatched', () => {
       <UnsavedChangesProvider onUnauthorized={() => undefined}>
         <TxMatched
           statementId={3}
-          tx={TX as never}
+          baseCurrency="EUR"
           active={[]}
           staged={[{ ...ACTIVE, id: 50, status: 'draft' } as never]}
           recon={

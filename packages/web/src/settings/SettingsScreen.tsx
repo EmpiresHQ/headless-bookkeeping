@@ -54,17 +54,27 @@ export function SettingsScreen() {
         />
         <ListRow
           to="/settings/entities"
-          title="Entities"
+          title="Counterparties"
           subtitle={
             entityCount === undefined
-              ? 'Suppliers, customers, team'
-              : `${entityCount} — suppliers, customers, team`
+              ? 'Suppliers, customers, claimants'
+              : `${entityCount} — suppliers, customers, claimants`
           }
         />
         <ListRow
           to="/settings/categories"
           title="Categories"
           subtitle="Read-only — set by your organization’s country"
+        />
+        <ListRow
+          to="/settings/accounts"
+          title="Accounts"
+          subtitle="Read-only chart of accounts"
+        />
+        <ListRow
+          to="/settings/vat-codes"
+          title="VAT codes"
+          subtitle="Read-only — the active country plugin’s codes"
         />
       </ListGroup>
       <ListGroup label="Intake">

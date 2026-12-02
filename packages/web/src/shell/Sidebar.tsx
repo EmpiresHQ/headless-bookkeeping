@@ -1,6 +1,6 @@
-import { NavLink } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { BrandMark } from './BrandMark';
-import { NAV_ITEMS } from './nav';
+import { NAV_ITEMS, navIsActive } from './nav';
 
 export function Sidebar({
   onSignOut,
@@ -9,42 +9,44 @@ export function Sidebar({
   onSignOut: () => void;
   inboxCount?: number;
 }) {
+  const { pathname } = useLocation();
   return (
-    // sanctioned one-off (approved mockup), no token — Plan 06 Task 2
-    <aside className="fixed inset-y-0 left-0 z-30 hidden w-56 flex-col gap-0.5 border-r border-line bg-[#ECEEEA] p-3 lg:flex">
-      <div className="flex items-center gap-2 px-3 pb-4 pt-1 text-sm font-extrabold">
+    <aside className="fixed inset-y-0 left-0 z-30 hidden w-56 flex-col border-r border-line bg-nav px-3 pb-3 pt-4 lg:flex">
+      <div className="flex items-center gap-2 px-2 pb-5 text-[15px] font-semibold">
         <BrandMark className="h-6 w-6" />
         books
       </div>
       {/* The desktop navigation landmark (#378) — the TabBar's <nav> is
           display:none at lg:. */}
-      <nav aria-label="Primary" className="flex flex-col gap-0.5">
+      <nav
+        aria-label="Primary"
+        className="flex min-h-0 flex-col gap-0.5 overflow-y-auto"
+      >
         {NAV_ITEMS.map(({ to, label, Icon }) => (
-          <NavLink
+          <Link
             key={to}
             to={to}
-            className={({ isActive }) =>
-              `flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium ${
-                isActive
-                  ? 'bg-surface font-bold text-accent-deep shadow-sm'
-                  : 'text-ink-2 hover:text-ink'
-              }`
-            }
+            aria-current={navIsActive(to, pathname) ? 'page' : undefined}
+            className={`flex min-h-[42px] items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors ${
+              navIsActive(to, pathname)
+                ? 'bg-tint font-semibold text-accent'
+                : 'font-medium text-ink-2 hover:bg-fill hover:text-ink'
+            }`}
           >
             <Icon size={17} strokeWidth={2} />
             {label}
             {to === '/inbox' && inboxCount > 0 && (
-              <span className="ml-auto rounded-full bg-alert px-1.5 py-px text-[10px] font-bold text-white">
+              <span className="ml-auto rounded-full px-1.5 py-px text-[10px] font-bold text-accent">
                 {inboxCount}
               </span>
             )}
-          </NavLink>
+          </Link>
         ))}
       </nav>
       <button
         type="button"
         onClick={onSignOut}
-        className="mt-auto border-t border-line px-3 py-2.5 text-left text-xs text-ink-2 hover:text-ink"
+        className="mt-auto border-t border-line px-2.5 py-3 text-left text-xs text-ink-2 hover:text-ink"
       >
         Sign out
       </button>

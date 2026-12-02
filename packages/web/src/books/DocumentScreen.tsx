@@ -4,10 +4,10 @@ import { useNavigate, useParams } from 'react-router-dom';
 import {
   copyDocumentShareLink,
   deleteDocument,
-  fmtCents,
   retryDocument,
   type DocumentDetails,
 } from '../api';
+import { amountWithCurrency } from '../lib/money';
 import { DocPreviewRow } from '../inbox/DocPreviewRow';
 import { absoluteDate, absoluteDateFromIso } from '../inbox/format';
 import { triageSubtitle } from '../inbox/reason';
@@ -78,7 +78,7 @@ function ClassificationFacts({ details }: { details: DocumentDetails }) {
       <KeyValue k="Category" v={r.category} />
       <KeyValue
         k="Amount"
-        v={`${fmtCents(r.gross_amount)} € (VAT ${fmtCents(r.vat_amount)} €)`}
+        v={`${amountWithCurrency(r.gross_amount, r.currency ?? null)} (VAT ${amountWithCurrency(r.vat_amount, r.currency ?? null)})`}
       />
       <KeyValue k="Tax point" v={absoluteDateFromIso(r.tax_point_date)} />
       {r.supplier_invoice_number != null && (

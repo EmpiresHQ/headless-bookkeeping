@@ -1,7 +1,7 @@
 import { ReceiptText, Search } from 'lucide-react';
 import type { PendingDraft } from '../api';
 import { Button } from '../ui/Button';
-import { signedEuros } from '../lib/money';
+import { signedMoney } from '../lib/money';
 import { absoluteDateFromIso } from './format';
 
 /**
@@ -65,7 +65,8 @@ export function SupplierDecisionPanel({
       )}
 
       <div className="my-3 border-t border-line pt-3 text-[13px] text-ink-2">
-        {draft.draft.category} · {signedEuros(-draft.draft.gross_amount)} ·{' '}
+        {draft.draft.category} ·{' '}
+        {signedMoney(-draft.draft.gross_amount, draft.draft.currency)} ·{' '}
         {absoluteDateFromIso(draft.draft.tax_point_date)}
       </div>
       {suggestion ? (
@@ -76,7 +77,7 @@ export function SupplierDecisionPanel({
         >
           <ReceiptText className="size-4" />
           Use {suggestion.name} and book ·{' '}
-          {signedEuros(-draft.draft.gross_amount)}
+          {signedMoney(-draft.draft.gross_amount, draft.draft.currency)}
         </Button>
       ) : (
         <Button

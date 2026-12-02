@@ -6,7 +6,6 @@ import {
   eurosToCents,
   signedEuros,
   signedMoney,
-  vatFromGross,
 } from './money';
 
 describe('eurosToCents', () => {
@@ -43,16 +42,6 @@ describe('eurosToCents', () => {
 describe('centsToEuroInput', () => {
   it('renders cents as an editable euro string', () => {
     expect(centsToEuroInput(8905)).toBe('89.05');
-  });
-});
-
-describe('vatFromGross', () => {
-  it('extracts the VAT portion of a VAT-inclusive gross', () => {
-    // 18.60 € gross at 22% → 3.35 € VAT (matches the mockup's Wolt line).
-    expect(vatFromGross(1860, 22)).toBe(335);
-  });
-  it('is zero at rate 0', () => {
-    expect(vatFromGross(1860, 0)).toBe(0);
   });
 });
 

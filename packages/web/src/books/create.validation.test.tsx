@@ -85,6 +85,9 @@ function fillExpense() {
   fireEvent.change(screen.getByLabelText('Gross (€)'), {
     target: { value: '48.20' },
   });
+  fireEvent.change(screen.getByLabelText('VAT (€)'), {
+    target: { value: '8.69' },
+  });
   fireEvent.change(screen.getByLabelText('Tax point date'), {
     target: { value: '2026-07-01' },
   });
@@ -147,6 +150,9 @@ describe('manual Books forms — field validation (#265)', () => {
     fireEvent.change(screen.getByLabelText('Gross (€)'), {
       target: { value: 'abc' },
     });
+    fireEvent.change(screen.getByLabelText('VAT (€)'), {
+      target: { value: '8.69' },
+    });
     fireEvent.click(submitBtn());
     expect(createExpense).not.toHaveBeenCalled();
     const category = screen.getByLabelText('Category');
@@ -179,16 +185,21 @@ describe('manual Books forms — field validation (#265)', () => {
     );
   });
 
-  it('a VAT the operator cleared is not replaced by the auto amount: hinted, then an error on submit', async () => {
+  it('changing gross preserves the explicitly recorded VAT', async () => {
+    await openExpense();
+    fillExpense();
+    fireEvent.change(screen.getByLabelText('Gross (€)'), {
+      target: { value: '120.00' },
+    });
+    expect(screen.getByLabelText('VAT (€)')).toHaveValue('8.69');
+  });
+
+  it('clearing recorded VAT requires an explicit replacement, including zero', async () => {
     await openExpense();
     fillExpense();
     const vat = screen.getByLabelText('VAT (€)');
     expect(vat).toHaveValue('8.69');
-    expect(vat).toHaveAccessibleDescription(/Auto at 22%/);
     fireEvent.change(vat, { target: { value: '' } });
-    expect(vat).toHaveAccessibleDescription(
-      'Required — enter 0.00 if there is no VAT',
-    );
     expect(vat).not.toHaveAttribute('aria-invalid');
     fireEvent.click(submitBtn());
     expect(createExpense).not.toHaveBeenCalled();
@@ -260,6 +271,9 @@ describe('manual Books forms — field validation (#265)', () => {
     fireEvent.change(screen.getByLabelText('Gross (€)'), {
       target: { value: '500' },
     });
+    fireEvent.change(screen.getByLabelText('VAT (€)'), {
+      target: { value: '90.16' },
+    });
     fireEvent.change(screen.getByLabelText('Tax point date'), {
       target: { value: '2026-07-05' },
     });
@@ -310,7 +324,9 @@ describe('manual Books forms — field validation (#265)', () => {
     expect(submitBtn()).toBeDisabled();
     // …and the fields still to fill are listed with it, muted, as links.
     const still = screen.getByText(/Also still needed:/);
-    expect(still).toHaveTextContent('Category, Gross (€), Tax point date');
+    expect(still).toHaveTextContent(
+      'Category, Gross (€), VAT (€), Tax point date',
+    );
     fireEvent.click(within(still).getByRole('button', { name: 'Gross (€)' }));
     expect(screen.getByLabelText('Gross (€)')).toHaveFocus();
   });

@@ -91,7 +91,10 @@ const expectClosed = (name: string) =>
   waitFor(() => expect(dialog(name)).toBeNull());
 
 async function openMenu() {
-  fireEvent.click(await screen.findByRole('button', { name: MENU }));
+  // The production route is lazy-loaded; allow its cold module transform on CI.
+  fireEvent.click(
+    await screen.findByRole('button', { name: MENU }, { timeout: 5000 }),
+  );
   return screen.findByRole('dialog', { name: MENU });
 }
 
@@ -274,6 +277,9 @@ describe('sheets and Back/Forward on the production routes (#267)', () => {
       target: { value: 'office' },
     });
     typeGross('123.45');
+    fireEvent.change(screen.getByLabelText('VAT (€)'), {
+      target: { value: '0' },
+    });
     fireEvent.change(screen.getByLabelText('Tax point date'), {
       target: { value: '2026-09-01' },
     });

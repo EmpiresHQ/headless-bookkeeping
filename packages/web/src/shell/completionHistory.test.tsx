@@ -141,7 +141,11 @@ function mockApi() {
   vi.mocked(api.getEntities).mockResolvedValue([]);
   vi.mocked(api.getReportingPeriods).mockResolvedValue([]);
   vi.mocked(api.getCategories).mockResolvedValue([]);
-  vi.mocked(api.getOrganization).mockResolvedValue({ id: 1 } as never);
+  vi.mocked(api.getOrganization).mockResolvedValue({
+    id: 1,
+    base_currency: 'EUR',
+    effective_base_currency: 'EUR',
+  } as never);
   vi.mocked(api.fetchDocumentPreviewObjectUrl).mockRejectedValue(
     new Error('no preview'),
   );
@@ -307,6 +311,17 @@ async function deleteOpenDoc(filename: string) {
  *  under a newer URL). */
 async function expectScreen(text: string | RegExp) {
   expect(await screen.findByText(text)).toBeInTheDocument();
+}
+
+/** The STATEMENT workspace is rendered (its page h1), not the line that
+ *  happens to share the merchant text. Waits for the route's own render. */
+async function expectStatement() {
+  expect(
+    await screen.findByRole('heading', {
+      level: 1,
+      name: /Statement Jun 2026/,
+    }),
+  ).toBeInTheDocument();
 }
 
 /** A native-like View Transitions API (the callback runs on a later task,
@@ -550,7 +565,7 @@ describe('Bank completion history (#252)', () => {
     await openLineFromBank();
     await recordPersonal();
     await expectAt('/bank/statements/3?seg=all', 2);
-    await expectScreen('WOLT 220627'); // the statement, not the line
+    await expectStatement(); // the statement, not the line
     fireEvent.click(await headerBack());
     await expectAt('/bank', 1);
     await browserForward('/bank/statements/3?seg=all', 2);
@@ -561,7 +576,7 @@ describe('Bank completion history (#252)', () => {
     renderApp('/bank/statements/3/tx/9');
     await recordPersonal();
     await expectAt('/bank/statements/3', 0);
-    await expectScreen('WOLT 220627'); // the statement, not the line
+    await expectStatement(); // the statement, not the line
     fireEvent.click(await headerBack());
     await expectAt('/bank', 0);
   });
@@ -573,7 +588,7 @@ describe('Bank completion history (#252)', () => {
     ).toBeInTheDocument();
     fireEvent.click(await headerBack());
     await expectAt('/bank/statements/3', 0);
-    expect(await screen.findByText('WOLT 220627')).toBeInTheDocument();
+    await expectStatement();
     fireEvent.click(await headerBack());
     await expectAt('/bank', 0);
   });

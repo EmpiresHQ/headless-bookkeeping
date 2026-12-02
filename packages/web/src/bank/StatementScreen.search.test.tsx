@@ -140,6 +140,23 @@ const MEDIUM_PROPOSAL: MatchProposalView = {
 };
 
 function mockStatementData() {
+  vi.mocked(api.getOrganization).mockResolvedValue({
+    id: 1,
+    country: 'EE',
+    base_currency: 'EUR',
+    effective_base_currency: 'EUR',
+    vat_registered: true,
+    vat_registration_kind: 'ordinary',
+    input_vat_entitlement: 'full',
+    input_vat_deduction_permille: null,
+    org_type: 'company',
+    created_at: 0,
+    name: null,
+    registry_code: null,
+    vat_registration_number: null,
+    iban: null,
+  } as never);
+
   vi.mocked(api.listBankStatements).mockResolvedValue([
     { id: 3, start_date: '2026-06-01', end_date: '2026-06-30', uploaded_at: 1 },
   ]);
@@ -346,7 +363,7 @@ describe('StatementScreen search (issue #278)', () => {
       fireEvent.click(await screen.findByRole('button', { name: /^book 1/i }));
       expect(await screen.findByText('Booked 1 match')).toBeInTheDocument();
       expect(
-        await screen.findByText("Couldn't load AI proposals"),
+        await screen.findByText("Couldn't load suggested matches"),
       ).toBeInTheDocument();
       expect(screen.queryByText(/hidden by the search/)).toBeNull();
       expect(screen.queryByRole('button', { name: /^book \d/i })).toBeNull();

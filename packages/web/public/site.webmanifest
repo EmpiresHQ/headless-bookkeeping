@@ -5,8 +5,8 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#F2F3F1",
-  "theme_color": "#0E3B2C",
+  "background_color": "#F6F7F9",
+  "theme_color": "#2547A8",
   "icons": [
     {
       "src": "/brand-mark.svg",

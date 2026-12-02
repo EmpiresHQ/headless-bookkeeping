@@ -5,6 +5,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -210,16 +211,22 @@ describe('Edit draft expense (issue #247)', () => {
     expect(screen.getByLabelText(/^VAT/)).toHaveValue('22.27');
     expect(screen.getByLabelText('Currency')).toHaveValue('EUR');
     expect(screen.getByLabelText('Tax point date')).toHaveValue('2026-06-25');
-    await waitFor(() =>
-      expect(screen.getByLabelText('Supplier')).toHaveValue('3'),
-    );
+    // The recorded supplier is the picker's initial identity (its row from
+    // the list names it).
+    const expenseSheet = screen.getByRole('dialog');
+    expect(
+      await within(expenseSheet).findByText('AS Merko Ehitus'),
+    ).toBeVisible();
+    expect(expenseSheet).toHaveTextContent('· EE · #3');
 
     fireEvent.change(screen.getByLabelText('Category'), {
       target: { value: 'software' },
     });
-    fireEvent.change(screen.getByLabelText('Supplier'), {
-      target: { value: '4' },
-    });
+    // Change → search the list → pick a different supplier.
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: /Telia Eesti AS/ }),
+    );
     const gross = screen.getByLabelText(/^Gross/);
     fireEvent.change(gross, { target: { value: '99,99' } });
     const vat = screen.getByLabelText(/^VAT/);
@@ -321,7 +328,13 @@ describe('Edit draft expense (issue #247)', () => {
     expect(
       await screen.findByText(/Couldn't load suppliers \(503 Unavailable\)/),
     ).toBeVisible();
-    expect(screen.getByLabelText('Supplier')).toHaveValue('3');
+    // The recorded id survives the failed lookup, shown as an id — never an
+    // invented entity, never silently cleared.
+    expect(screen.getByText('Supplier #3')).toBeVisible();
+    expect(screen.getByText(/name not loaded yet/)).toBeVisible();
+    expect(
+      screen.getByRole('button', { name: 'Save draft' }),
+    ).not.toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() =>
       expect(vi.mocked(updateExpenseDraft).mock.calls[0][1]).toMatchObject({
@@ -458,12 +471,13 @@ describe('Edit draft invoice (issue #247)', () => {
     const number = screen.getByLabelText('Invoice number');
     expect(number).toHaveValue('2026-018');
     fireEvent.change(number, { target: { value: '2026-019' } });
-    await waitFor(() =>
-      expect(screen.getByLabelText('Customer')).toHaveValue('7'),
-    );
-    fireEvent.change(screen.getByLabelText('Customer'), {
-      target: { value: '8' },
-    });
+    const invoiceSheet = screen.getByRole('dialog');
+    expect(
+      await within(invoiceSheet).findByText('Nordic Consulting OÜ'),
+    ).toBeVisible();
+    expect(invoiceSheet).toHaveTextContent('· EE · #7');
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Helsinki Oy/ }));
     fireEvent.change(screen.getByLabelText('Supply type'), {
       target: { value: 'services' },
     });

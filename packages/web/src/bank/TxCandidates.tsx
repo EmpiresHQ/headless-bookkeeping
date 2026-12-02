@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  fmtCents,
   type BankTransaction,
   type MatchCandidateView,
   type MatchCandidatesResult,
@@ -33,6 +32,7 @@ import {
 import { txTitle } from './format';
 import { lineLinks, lineSubject } from './lineResults';
 import { useUnsavedChanges } from '../lib/unsavedChanges';
+import { amountWithCurrency } from '../lib/money';
 
 /**
  * State C — the server found open candidates; N:M with a live remainder.
@@ -46,6 +46,7 @@ export function TxCandidates({
   tx,
   result,
   preselectVoucherIds,
+  baseCurrency,
   op,
   onMatched,
 }: {
@@ -53,6 +54,12 @@ export function TxCandidates({
   tx: BankTransaction;
   result: MatchCandidatesResult;
   preselectVoucherIds: number[];
+  /**
+   * The organisation's effective base currency. Every match/remainder amount
+   * here is BASE cents (the reconciliation API's unit); null is shown as
+   * "currency not recorded", never guessed as EUR.
+   */
+  baseCurrency: string | null;
   /** The LINE's operation, owned by TxScreen (stays mounted while the
    *  statement refresh re-routes the line — issue #251). */
   op: PendingOperation;
@@ -61,6 +68,8 @@ export function TxCandidates({
     matchIds: number[],
     totalCents: number,
     record: ResultHandle | null,
+    /** The base currency captured at the start of THIS booking. */
+    baseCurrency: string | null,
   ) => void;
 }) {
   const qc = useQueryClient();
@@ -105,6 +114,9 @@ export function TxCandidates({
 
   const onBook = () => {
     if (allocated <= 0) return;
+    // Frozen with the amounts: a query refresh must not relabel a booking
+    // whose figures were captured under this base currency.
+    const base = baseCurrency;
     const plan = allocations.map(({ candidate, amount }) => ({
       voucherId: candidate.voucherId,
       amount,
@@ -132,7 +144,10 @@ export function TxCandidates({
     const names = allocations.map((a) => a.candidate.objectLabel).join(', ');
     const [lineLink, statementLink] = lineLinks(statementId, txId);
     const sumOf = (n: number) =>
-      `${fmtCents(plan.slice(0, n).reduce((sum, p) => sum + p.amount, 0))} €`;
+      amountWithCurrency(
+        plan.slice(0, n).reduce((sum, p) => sum + p.amount, 0),
+        base,
+      );
     op.run(
       async (ctx) => {
         const matchIds: number[] = [];
@@ -142,7 +157,8 @@ export function TxCandidates({
         const note = (tone: ResultTone, outcome: string) => {
           const init = {
             action: 'Match',
-            title: `${txTitle(tx)} · ${fmtCents(tx.amount)} €`,
+            // The source line's own currency; the amounts below are base.
+            title: `${txTitle(tx)} · ${amountWithCurrency(tx.amount, tx.currency)}`,
             subject: lineSubject(statementId, txId),
             links: [lineLink, ...objectLinks.slice(0, 2), statementLink],
             outcome,
@@ -223,7 +239,10 @@ export function TxCandidates({
           };
         }
         ctx.check();
-        note('ok', `Matched to ${names} · ${fmtCents(allocated)} €`);
+        note(
+          'ok',
+          `Matched to ${names} · ${amountWithCurrency(allocated, base)}`,
+        );
         await invalidateStatement(qc, statementId);
         return {
           matchIds,
@@ -239,7 +258,7 @@ export function TxCandidates({
           }
           // What landed is on the server and onMatched leaves this line.
           guard.release();
-          onMatched(matchIds, total, record);
+          onMatched(matchIds, total, record, base);
         },
         onError: (e) => {
           toastErr(e instanceof Error ? e.message : String(e));
@@ -294,13 +313,14 @@ export function TxCandidates({
                     {c.objectLabel}
                   </div>
                   <div className="text-[12.5px] text-ink-2">
-                    outstanding {fmtCents(c.voucherRemaining)} €
+                    outstanding{' '}
+                    {amountWithCurrency(c.voucherRemaining, baseCurrency)}
                   </div>
                 </div>
                 <div
                   className={`${ROW_TRAILING} text-[14px] font-bold tabular-nums ${on ? '' : 'text-ink-2'}`}
                 >
-                  {fmtCents(c.voucherRemaining)}
+                  {amountWithCurrency(c.voucherRemaining, baseCurrency)}
                 </div>
               </div>
             </button>
@@ -310,7 +330,7 @@ export function TxCandidates({
       {allocated > 0 && left > 0 && (
         <div className="mx-3.5 mb-3 rounded-[13px] bg-warn-bg px-3.5 py-2.5 text-[12px] leading-[1.45] text-warn">
           <b className="mb-0.5 block text-[10.5px] uppercase tracking-wide">
-            Line remainder · {fmtCents(left)} €
+            Line remainder · {amountWithCurrency(left, baseCurrency)}
           </b>
           Stays open on this line — match more items now or later. A prepayment
           can be recorded only for a whole line with no matches.
@@ -323,7 +343,7 @@ export function TxCandidates({
           busy={busy}
           onClick={onBook}
         >
-          Match {fmtCents(allocated)} €
+          Match {amountWithCurrency(allocated, baseCurrency)}
         </Button>
       </ActionBar>
       <p className="px-6 pb-2 text-center text-[10.5px] leading-[1.4] text-ink-3">

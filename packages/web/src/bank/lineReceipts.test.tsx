@@ -129,7 +129,7 @@ function renderTx(path = '/bank/statements/3/tx/9') {
     ],
     { initialEntries: [path] },
   );
-  return render(
+  const view = render(
     <QueryClientProvider client={client}>
       <UnsavedChangesProvider onUnauthorized={() => undefined}>
         <ResultLogProvider>
@@ -139,15 +139,24 @@ function renderTx(path = '/bank/statements/3/tx/9') {
       </UnsavedChangesProvider>
     </QueryClientProvider>,
   );
+  return { ...view, client };
 }
 
 type Stored = {
-  entries: { outcome: string; tone: string; links: { to: string }[] }[];
+  entries: {
+    title: string;
+    outcome: string;
+    tone: string;
+    links: { to: string }[];
+  }[];
 };
 const stored = (): Stored =>
   JSON.parse(sessionStorage.getItem(RESULT_LOG_KEY) ?? '{"entries":[]}');
 
 async function submitCreate() {
+  fireEvent.change(await screen.findByLabelText('VAT (EUR)'), {
+    target: { value: '3.35' },
+  });
   await screen.findByText('Meals');
   fireEvent.change(screen.getByLabelText('Category'), {
     target: { value: 'meals' },
@@ -177,6 +186,63 @@ describe('bank line durable receipts (issue #259)', () => {
     vi.clearAllMocks();
     sessionStorage.clear();
     setToken('t');
+  });
+
+  it('keeps source and captured base currencies distinct in a durable match result', async () => {
+    mockLine(
+      { currency: 'USD' },
+      {
+        candidates: [
+          {
+            voucherId: 70,
+            objectType: 'expense',
+            objectId: 55,
+            objectLabel: 'Expense #55',
+            counterpartyName: null,
+            voucherRemaining: 1600,
+          },
+        ],
+      },
+    );
+    const org = {
+      ...(await api.getOrganization()),
+      base_currency: null,
+      effective_base_currency: 'GBP',
+    };
+    vi.mocked(api.getOrganization).mockResolvedValue(org);
+    let finish!: () => void;
+    vi.mocked(api.manualMatch).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = () =>
+            resolve({
+              records: [{ id: 88 }],
+              approvals: [{ id: 12, matchId: 88 }],
+            });
+        }),
+    );
+    vi.mocked(api.approveApproval).mockResolvedValue({ approval: {} } as never);
+    const view = renderTx();
+    fireEvent.click(
+      await screen.findByRole('checkbox', { name: /Expense #55/ }),
+    );
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Match 16.00 GBP' }),
+    );
+    await waitFor(() => expect(api.manualMatch).toHaveBeenCalledOnce());
+    act(() => {
+      view.client.setQueryData(['organization'], {
+        ...org,
+        effective_base_currency: 'CAD',
+      });
+    });
+    await act(async () => finish());
+    await waitFor(() =>
+      expect(stored().entries[0]?.outcome).toBe(
+        'Matched to Expense #55 · 16.00 GBP',
+      ),
+    );
+    expect(stored().entries[0].title).toContain('−18.60 USD');
   });
 
   it('create → post failure: the accepted draft is recorded, and after a reload the line says Expense #24 already exists', async () => {

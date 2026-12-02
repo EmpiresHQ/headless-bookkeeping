@@ -9,8 +9,8 @@ export function LargeTitleHeader({
   trailing?: ReactNode;
 }) {
   return (
-    <div className="flex items-end justify-between px-5 pb-2 pt-5">
-      <h1 className="text-[29px] font-extrabold tracking-tight">{title}</h1>
+    <div className="flex items-end justify-between px-5 pb-2.5 pt-6">
+      <h1 className="text-[26px] font-semibold leading-tight">{title}</h1>
       {trailing != null && <div className="pb-1">{trailing}</div>}
     </div>
   );
@@ -37,12 +37,12 @@ export function ScreenHeader({
   const navigate = useNavigate();
   const canGoBack = window.history.state?.idx > 0;
   return (
-    <div className="flex items-center justify-between px-4 py-2.5">
+    <div className="flex min-h-[52px] items-center justify-between gap-2 px-4 py-1.5">
       {canGoBack || backTo == null ? (
         <button
           type="button"
           onClick={() => navigate(-1)}
-          className="text-[15px] font-semibold text-accent"
+          className="-ml-1 inline-flex min-h-11 items-center rounded-lg px-1 text-[14px] font-semibold text-accent hover:bg-tint"
         >
           ‹ Back
         </button>
@@ -50,13 +50,17 @@ export function ScreenHeader({
         <Link
           to={backTo}
           replace
-          className="text-[15px] font-semibold text-accent"
+          className="-ml-1 inline-flex min-h-11 items-center rounded-lg px-1 text-[14px] font-semibold text-accent hover:bg-tint"
         >
           ‹ Back
         </Link>
       )}
       {heading === undefined ? (
-        <span className="text-[15px] font-bold">{title}</span>
+        // A long record/period title wraps inside the header row instead of
+        // overflowing the 320px layout; the trailing control keeps its box.
+        <span className="min-w-0 text-[15px] font-semibold [overflow-wrap:anywhere]">
+          {title}
+        </span>
       ) : (
         <h1
           data-screen-title=""
@@ -64,12 +68,12 @@ export function ScreenHeader({
           aria-label={
             heading.startsWith(title) ? heading : `${heading}, ${title}`
           }
-          className="text-[15px] font-bold outline-none"
+          className="min-w-0 text-[15px] font-semibold outline-none [overflow-wrap:anywhere]"
         >
           {title}
         </h1>
       )}
-      <div className="min-w-[44px] text-right">{trailing}</div>
+      <div className="min-w-[44px] flex-none text-right">{trailing}</div>
     </div>
   );
 }

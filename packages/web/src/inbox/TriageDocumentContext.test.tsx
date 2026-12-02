@@ -32,12 +32,13 @@ const DETAILS = (
 });
 
 describe('TriageDocumentContext', () => {
-  it('renders persisted intake facts with a signed amount and VAT rate', () => {
+  it('renders recorded intake amounts without inventing a VAT percentage', () => {
     render(<TriageDocumentContext details={DETAILS()} />);
     expect(screen.getByText('Extracted facts')).toBeInTheDocument();
-    expect(screen.getByText('−48.20 €')).toBeInTheDocument();
-    // 867 cents VAT on 4820 gross ≈ 22% of the net.
-    expect(screen.getByText(/8\.67 € \(\d+%\)/)).toBeInTheDocument();
+    expect(screen.getByText('48.20 €')).toBeInTheDocument();
+    // Mixed or rounded document amounts do not establish a tax rate.
+    expect(screen.getByText('8.67 €')).toBeInTheDocument();
+    expect(screen.queryByText(/\d+%/)).toBeNull();
     expect(screen.getByText('01.07.2026')).toBeInTheDocument();
     expect(screen.getByText('fuel')).toBeInTheDocument();
   });
@@ -63,4 +64,15 @@ describe('TriageDocumentContext', () => {
     const { container } = render(<TriageDocumentContext details={undefined} />);
     expect(container).toBeEmptyDOMElement();
   });
+});
+
+it('keeps extracted sales amounts in the recorded currency', () => {
+  render(
+    <TriageDocumentContext
+      details={DETAILS({ kind: 'new_sales_invoice', currency: 'USD' })}
+    />,
+  );
+  expect(screen.getByText('48.20 USD')).toBeInTheDocument();
+  expect(screen.getByText('8.67 USD')).toBeInTheDocument();
+  expect(screen.queryByText(/€/)).toBeNull();
 });

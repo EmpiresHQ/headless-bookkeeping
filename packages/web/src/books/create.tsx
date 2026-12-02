@@ -7,13 +7,11 @@ import {
   type ExpenseCreateOperation,
 } from './expenseCreateOperation';
 import { HttpError } from '../auth';
-import { STANDARD_VAT_RATE_PCT } from '../bank/format';
 import {
   amountError,
-  centsToEuroInput,
   eurosToCents,
-  signedEuros,
-  vatFromGross,
+  signedMoney,
+  currencyMark,
 } from '../lib/money';
 import { errorMessage, usePendingOperation } from '../lib/pendingOperation';
 import { useReceipt } from '../lib/resultLog';
@@ -84,57 +82,45 @@ export function CreateMenu({
   );
 }
 
-const EMPTY_MONEY = { gross: '', vat: '' };
+const EMPTY_MONEY = { gross: '', vat: '', currency: 'EUR' };
 const NO_COUNTERPARTY = { id: null, draft: EMPTY_COUNTERPARTY_DRAFT };
 
-/** Shared euro-amount pair: gross typed, VAT auto at the standard rate until
- *  touched (same convention as Plans 02/03; field stays editable). */
+/** Recorded monetary facts; no tax amount is inferred from gross. */
 function useMoneyPair() {
   const [gross, setGross] = useState('');
+  const [currency, setCurrency] = useState('EUR');
+  const cur = currency.trim().toUpperCase();
   const [vat, setVat] = useState('');
-  const [vatTouched, setVatTouched] = useState(false);
   const grossParsed = eurosToCents(gross);
-  const vatAuto =
-    grossParsed !== null && grossParsed > 0
-      ? vatFromGross(grossParsed, STANDARD_VAT_RATE_PCT)
-      : null;
-  const vatEffective = vatTouched ? eurosToCents(vat) : vatAuto;
-  const vatShown = vatTouched
-    ? vat
-    : vatAuto !== null
-      ? centsToEuroInput(vatAuto)
-      : '';
+  const vatEffective = eurosToCents(vat);
   // The CREATE contract (issue #265): gross > 0, VAT >= 0, whole cents. No
   // VAT <= gross rule — the create endpoints do not have one.
   const errors = {
+    currency: /^[A-Z]{3}$/.test(cur) ? null : 'Use a 3-letter code, e.g. EUR',
     gross: amountError(gross, {
       blank: 'Enter the gross amount',
       sign: 'positive',
       what: 'The gross',
     }),
-    // An untouched VAT follows the gross (its error covers both); a VAT
-    // the operator edited — or cleared — is their answer and is checked.
-    vat: !vatTouched
-      ? null
-      : amountError(vat, {
-          blank: 'Enter the VAT — 0.00 if there is none',
-          sign: 'nonNegative',
-          what: 'VAT',
-        }),
+    vat: amountError(vat, {
+      blank: 'Enter the VAT — 0.00 if there is none',
+      sign: 'nonNegative',
+      what: 'VAT',
+    }),
   };
   return {
     /** The values as displayed — the dirty check compares what the
      *  operator sees, not whether a field was touched. */
-    draft: { gross, vat: vatShown },
+    draft: { gross, vat, currency },
+    currency,
+    cur,
+    setCurrency,
     errors,
     gross,
     setGross,
     vat,
     setVat,
-    vatTouched,
-    setVatTouched,
     grossParsed,
-    vatAuto,
     vatEffective,
   };
 }
@@ -146,15 +132,6 @@ function createFailureHeading(e: unknown, what: string): string {
   return e instanceof HttpError && [400, 409, 422].includes(e.status)
     ? `Not created — the server refused this ${what}. Your input is kept.`
     : `Creating the ${what} was not confirmed — your input is kept. Check Books before creating it again, in case it was stored.`;
-}
-
-/** VAT hint: the automatic amount while untouched; after the operator
- *  cleared it, what an empty VAT needs (never the auto value silently). */
-function vatHint(m: ReturnType<typeof useMoneyPair>, auto: string) {
-  if (!m.vatTouched) return auto;
-  return m.vat.trim() === ''
-    ? 'Required — enter 0.00 if there is no VAT'
-    : undefined;
 }
 
 export function NewExpenseSheet({
@@ -225,6 +202,7 @@ export function NewExpenseSheet({
     category,
     supplier: supplier.entity?.id ?? null,
     gross: m.gross,
+    currency: m.cur,
     vat: m.draft.vat,
     date,
   };
@@ -235,19 +213,22 @@ export function NewExpenseSheet({
       category: category === '' ? 'Choose a category' : null,
       supplier: null,
       gross: m.errors.gross,
+      currency: m.errors.currency,
       vat: m.errors.vat,
       date: date === '' ? 'Pick the tax point date' : null,
     },
     labels: {
       category: 'Category',
       supplier: 'Supplier',
-      gross: 'Gross (€)',
-      vat: 'VAT (€)',
+      currency: 'Currency',
+      gross: `Gross (${currencyMark(m.cur)})`,
+      vat: `VAT (${currencyMark(m.cur)})`,
       date: 'Tax point date',
     },
     serverFields: {
       category: 'category',
       supplier_id: 'supplier',
+      currency: 'currency',
       gross_amount: 'gross',
       vat_amount: 'vat',
       tax_point_date: 'date',
@@ -262,7 +243,7 @@ export function NewExpenseSheet({
       category,
       gross_amount: m.grossParsed,
       vat_amount: m.vatEffective,
-      currency: 'EUR',
+      currency: m.cur,
       tax_point_date: date,
       supplier_id: supplier.entity?.id ?? null,
     };
@@ -282,7 +263,7 @@ export function NewExpenseSheet({
           {
             action: 'New expense',
             title: `Expense #${created.id}`,
-            outcome: `Draft created · ${signedEuros(-req.gross_amount)} — not posted yet; submit it for posting from the expense.`,
+            outcome: `Draft created · ${signedMoney(-req.gross_amount, req.currency)} — not posted yet; submit it for posting from the expense.`,
             tone: 'ok',
             links: [
               {
@@ -398,7 +379,20 @@ export function NewExpenseSheet({
               focusId={v.idOf('supplier')}
               error={v.error('supplier')}
             />
-            <Field label="Gross (€)" required error={v.error('gross')}>
+            <Field label="Currency" required error={v.error('currency')}>
+              <TextInput
+                {...v.bind('currency')}
+                value={m.currency}
+                onChange={(e) => m.setCurrency(e.target.value)}
+                maxLength={3}
+                autoCapitalize="characters"
+              />
+            </Field>
+            <Field
+              label={`Gross (${currencyMark(m.cur)})`}
+              required
+              error={v.error('gross')}
+            >
               <TextInput
                 {...v.bind('gross')}
                 inputMode="decimal"
@@ -407,20 +401,15 @@ export function NewExpenseSheet({
               />
             </Field>
             <Field
-              label="VAT (€)"
+              label={`VAT (${currencyMark(m.cur)})`}
               required
               error={v.error('vat')}
-              hint={vatHint(
-                m,
-                `Auto at ${STANDARD_VAT_RATE_PCT}% — edit if the receipt says otherwise`,
-              )}
             >
               <TextInput
                 {...v.bind('vat')}
                 inputMode="decimal"
                 value={m.draft.vat}
                 onChange={(e) => {
-                  m.setVatTouched(true);
                   m.setVat(e.target.value);
                 }}
               />
@@ -442,7 +431,7 @@ export function NewExpenseSheet({
             type="submit"
           >
             {m.grossParsed !== null && m.grossParsed > 0
-              ? `Create expense · ${signedEuros(-m.grossParsed)}`
+              ? `Create expense · ${signedMoney(-m.grossParsed, m.cur)}`
               : 'Create expense'}
           </Button>
           <BlockedReason reason={blocker} />
@@ -506,6 +495,7 @@ export function NewInvoiceSheet({
     number,
     customer: customer.entity?.id ?? null,
     gross: m.gross,
+    currency: m.cur,
     vat: m.draft.vat,
     date,
     dueDate,
@@ -516,6 +506,7 @@ export function NewInvoiceSheet({
       number: number.trim() === '' ? 'Enter the invoice number' : null,
       customer: null,
       gross: m.errors.gross,
+      currency: m.errors.currency,
       vat: m.errors.vat,
       date: date === '' ? 'Pick the tax point date' : null,
       dueDate: null,
@@ -523,14 +514,16 @@ export function NewInvoiceSheet({
     labels: {
       number: 'Invoice number',
       customer: 'Customer',
-      gross: 'Gross (€)',
-      vat: 'VAT (€)',
+      currency: 'Currency',
+      gross: `Gross (${currencyMark(m.cur)})`,
+      vat: `VAT (${currencyMark(m.cur)})`,
       date: 'Tax point date',
       dueDate: 'Due date',
     },
     serverFields: {
       invoice_number: 'number',
       customer_id: 'customer',
+      currency: 'currency',
       gross_amount: 'gross',
       vat_amount: 'vat',
       tax_point_date: 'date',
@@ -546,7 +539,7 @@ export function NewInvoiceSheet({
       invoice_number: number.trim(),
       gross_amount: m.grossParsed,
       vat_amount: m.vatEffective,
-      currency: 'EUR',
+      currency: m.cur,
       tax_point_date: date,
       customer_id: customer.entity?.id ?? null,
       due_date: dueDate === '' ? null : dueDate,
@@ -564,7 +557,7 @@ export function NewInvoiceSheet({
           {
             action: 'New sales invoice',
             title: `Invoice ${req.invoice_number}`,
-            outcome: `Draft created · ${signedEuros(req.gross_amount)} — not posted yet; submit it for posting from the invoice.`,
+            outcome: `Draft created · ${signedMoney(req.gross_amount, req.currency)} — not posted yet; submit it for posting from the invoice.`,
             tone: 'ok',
             links: [
               {
@@ -628,7 +621,20 @@ export function NewInvoiceSheet({
             focusId={v.idOf('customer')}
             error={v.error('customer')}
           />
-          <Field label="Gross (€)" required error={v.error('gross')}>
+          <Field label="Currency" required error={v.error('currency')}>
+            <TextInput
+              {...v.bind('currency')}
+              value={m.currency}
+              onChange={(e) => m.setCurrency(e.target.value)}
+              maxLength={3}
+              autoCapitalize="characters"
+            />
+          </Field>
+          <Field
+            label={`Gross (${currencyMark(m.cur)})`}
+            required
+            error={v.error('gross')}
+          >
             <TextInput
               {...v.bind('gross')}
               inputMode="decimal"
@@ -637,20 +643,15 @@ export function NewInvoiceSheet({
             />
           </Field>
           <Field
-            label="VAT (€)"
+            label={`VAT (${currencyMark(m.cur)})`}
             required
             error={v.error('vat')}
-            hint={vatHint(
-              m,
-              `Auto at ${STANDARD_VAT_RATE_PCT}% — edit if needed`,
-            )}
           >
             <TextInput
               {...v.bind('vat')}
               inputMode="decimal"
               value={m.draft.vat}
               onChange={(e) => {
-                m.setVatTouched(true);
                 m.setVat(e.target.value);
               }}
             />
@@ -679,7 +680,7 @@ export function NewInvoiceSheet({
             type="submit"
           >
             {m.grossParsed !== null && m.grossParsed > 0
-              ? `Create invoice · ${signedEuros(m.grossParsed)}`
+              ? `Create invoice · ${signedMoney(m.grossParsed, m.cur)}`
               : 'Create invoice'}
           </Button>
           <BlockedReason reason={blocker} />

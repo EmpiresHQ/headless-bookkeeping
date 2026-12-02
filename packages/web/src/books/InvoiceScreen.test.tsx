@@ -82,7 +82,7 @@ function mountAt(
           <AppToaster />
           <Routes>
             <Route path="/books/invoices/:id" element={<InvoiceScreen />} />
-            <Route path="/books" element={<div>BOOKS LIST</div>} />
+            <Route path="/documents" element={<div>DOCUMENTS LIST</div>} />
           </Routes>
         </MemoryRouter>
       </UnsavedChangesProvider>
@@ -104,10 +104,12 @@ describe('InvoiceScreen', () => {
     expect(
       await screen.findByText(/Nordic Consulting OÜ · 2026-018/),
     ).toBeInTheDocument();
-    expect(screen.getByText('216.39 € (22%)')).toBeInTheDocument();
+    // VAT amount in the invoice's own currency; no browser-inferred rate.
+    expect(screen.getByText('216.39 €')).toBeInTheDocument();
+    expect(screen.queryByText(/22%/)).toBeNull();
     expect(screen.getByText('04.07.2026')).toBeInTheDocument();
     expect(screen.getByText('18.07.2026')).toBeInTheDocument();
-    expect(screen.getByText('🏦 Reconciled')).toBeInTheDocument();
+    expect(screen.getByText('Reconciled')).toBeInTheDocument();
     expect(
       screen.getByRole('link', { name: /Current invoice PDF/ }),
     ).toHaveAttribute('href', '/books/documents/5');
@@ -212,7 +214,7 @@ describe('InvoiceScreen', () => {
     );
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(deleteInvoice).toHaveBeenCalledWith(3));
-    expect(await screen.findByText('BOOKS LIST')).toBeInTheDocument();
+    expect(await screen.findByText('DOCUMENTS LIST')).toBeInTheDocument();
   });
 
   it('an id absent from the list renders an honest not-found state', async () => {
@@ -232,5 +234,23 @@ describe('InvoiceScreen', () => {
     await waitFor(() => expect(postInvoice).toHaveBeenCalledWith(3));
     expect(await screen.findByText('Posted · +1200.00 €')).toBeInTheDocument();
     expect(screen.queryByText(/Held for approval/)).toBeNull();
+  });
+  it('keeps the invoice currency in the confirmed posting result', async () => {
+    vi.mocked(postInvoice).mockResolvedValue({
+      invoice: { id: 3, status: 'posted' },
+      policy: { action: 'auto-post' },
+    } as never);
+    mountAt({
+      status: 'draft',
+      currency: 'USD',
+      sent_at: null,
+      reconciled: false,
+    });
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Submit for posting' }),
+    );
+    expect(
+      await screen.findByText('Posted · +1200.00 USD'),
+    ).toBeInTheDocument();
   });
 });

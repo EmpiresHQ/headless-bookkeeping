@@ -1,0 +1,9 @@
+# Expose an accountant workspace without bypassing the posting pipeline
+
+The operator UI is being redesigned around accounting work: an overview, one document register with acquisition/sales types, a document workspace, bank reconciliation, reporting, counterparties and reference directories. This deliberately revises the hidden-ledger UI restriction in [ADR-0030](0030-operator-spa-on-headless-kernel.md) and its presentation reading of [ADR-0001](0001-hidden-double-entry-ledger.md): the accountant may inspect posted entries and backend-generated draft projections to understand and verify the resulting books. Business objects remain the source of accounting facts.
+
+A draft document is not a posted Voucher; only posting mints one ([ADR-0020](0020-voucher-minted-only-at-posting.md)). Editing draft facts, choosing supported accounting treatments and requesting a read-only projection must remain distinct from posting. UI affordances cannot bypass the existing rules, policy, approvals, period locks or correction flow. Posted facts and entries remain immutable; corrections use the established reversal/replacement operations, not table-cell updates.
+
+The tax and account boundaries in [ADR-0044](0044-plugin-backed-tax-and-account-directories.md) apply to every surface. The UI presents backend data and decisions and never turns a browser-calculated project into an authoritative posting payload. Unsupported manual edits are unavailable until a validated backend workflow exists. Existing intake, source provenance, archived documents, credit notes, approvals, operation results and unsaved/pending guards remain reachable through the redesigned navigation; legacy URLs continue to resolve.
+
+This decision changes the operator presentation and inspection scope, not the headless API-first architecture or the kernel's accounting invariants.

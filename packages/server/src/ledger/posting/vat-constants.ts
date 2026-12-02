@@ -19,3 +19,29 @@
  * posting module.
  */
 export const NULL_VAT_CODE = 'NULL_STANDARD';
+
+/**
+ * The ONE description of the kernel's non-reportable sentinel (ADR-0044).
+ *
+ * Every plugin that recognizes `NULL_STANDARD` in its code listing spreads
+ * THIS value, so the sentinel's meaning cannot drift between plugins. It lives
+ * in this dependency-free kernel leaf (not in a plugin) because the sentinel is
+ * kernel-owned: a plugin may recognize it, not define it.
+ *
+ * Plain `as const` on purpose — the kernel must not import a plugin module (not
+ * even a type) to describe its own sentinel. A plugin's directory type accepts
+ * these literal values structurally.
+ *
+ * The numeric rate is deliberately absent: it is read through the plugin's
+ * `getVatRate(code, onDate)`, which returns 0 for the sentinel, so a second
+ * copy here could not drift from the answer.
+ */
+export const NULL_STANDARD_VAT_DESCRIPTION = {
+  label: 'Not subject to VAT reporting',
+  direction: 'none',
+  purpose:
+    'The kernel’s non-tax-reportable sentinel. It is a posting convention, not a jurisdiction VAT regime, and it feeds no return row.',
+  lifecycle: 'current',
+  rateBasis: 'static',
+  owner: 'kernel',
+} as const;

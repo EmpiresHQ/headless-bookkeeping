@@ -15,6 +15,8 @@ import { invalidateBooks } from '../queries/books';
 import { useCategories, useEntities } from '../queries/shared';
 import { Button } from '../ui/Button';
 import { Field, SelectInput, TextInput } from '../ui/Form';
+import { BlockedReason } from '../ui/Lookup';
+import { CounterpartyField, useCounterparty } from './CounterpartyField';
 import { Sheet } from '../ui/Sheet';
 import {
   declaredPlaceRule,
@@ -247,9 +249,6 @@ export function ExpenseEditSheet({
     date: detail.tax_point_date,
   });
   const [category, setCategory] = useState(detail.category);
-  const [supplierId, setSupplierId] = useState(
-    detail.supplier_id == null ? '' : String(detail.supplier_id),
-  );
   const [invoiceNo, setInvoiceNo] = useState(
     detail.supplier_invoice_number ?? '',
   );
@@ -281,11 +280,25 @@ export function ExpenseEditSheet({
   // The operation's own ref lock: two clicks in one frame send one save.
   const op = usePendingOperation('Edit draft expense');
   const busy = op.pending;
+  // The supplier is the SAME searchable picker (with inline add) the new
+  // forms use, sharing this sheet's ONE pending operation. The recorded
+  // supplier id is its initial identity: it survives loading/failure and is
+  // never turned into a fabricated entity.
+  const [running, setRunning] = useState<'save' | 'supplier'>('save');
+  const supplier = useCounterparty({
+    role: 'supplier',
+    op,
+    onStart: () => setRunning('supplier'),
+    initial: detail.supplier_id,
+    context: 'edit',
+  });
+  const supplierId =
+    supplier.selectedId === null ? '' : String(supplier.selectedId);
   const [saveError, setSaveError] = useState<string | null>(null);
   const values = {
     ...f.draft,
     category,
-    supplierId,
+    supplier: supplier.guardValue,
     invoiceNo,
     claimantId,
     receipt,
@@ -302,7 +315,6 @@ export function ExpenseEditSheet({
   });
 
   const entities = entitiesQ.data ?? [];
-  const suppliers = entities.filter((e) => e.role === 'supplier');
   const claimants = entities.filter(
     (e) => e.role === 'employee' || e.role === 'director',
   );
@@ -321,8 +333,12 @@ export function ExpenseEditSheet({
   // A duplicate refusal for values that have since changed is stale.
   const shownError = refusedKey !== null && !duplicate ? null : saveError;
 
+  const blocked = supplier.blocker;
+  const canSave = valid && blocked === null && (!duplicate || allowDuplicate);
+
   const save = () => {
-    if (!valid) return;
+    if (!canSave) return;
+    setRunning('save');
     const keyAtSave = dupKey;
     const id = detail.id;
     const req = {
@@ -400,18 +416,12 @@ export function ExpenseEditSheet({
             ))}
           </SelectInput>
         </Field>
-        <Field
-          label="Supplier"
-          error={lookupError(entitiesQ, 'suppliers')}
-          hint="Optional"
-        >
-          <EntitySelect
-            value={supplierId}
-            onChange={setSupplierId}
-            options={suppliers}
-            noneLabel="— none —"
-          />
-        </Field>
+        <CounterpartyField
+          cp={supplier}
+          hint="Optional — leave it unpicked for none; search, or add a new supplier here"
+          busy={busy && running === 'supplier'}
+          error={null}
+        />
         <Field label="Supplier invoice no." hint="Optional">
           <TextInput
             value={invoiceNo}
@@ -502,14 +512,10 @@ export function ExpenseEditSheet({
         </label>
       )}
 
-      <Button
-        className="w-full"
-        busy={busy}
-        disabled={!valid || (duplicate && !allowDuplicate)}
-        onClick={save}
-      >
+      <Button className="w-full" busy={busy} disabled={!canSave} onClick={save}>
         Save draft
       </Button>
+      <BlockedReason reason={blocked} />
     </EditShell>
   );
 }
@@ -538,9 +544,6 @@ export function InvoiceEditSheet({
   // Identity is locked once the customer holds the document (server: 409).
   const identityLocked = invoice.sent_at != null;
   const [number, setNumber] = useState(invoice.invoice_number);
-  const [customerId, setCustomerId] = useState(
-    invoice.customer_id == null ? '' : String(invoice.customer_id),
-  );
   const [dueDate, setDueDate] = useState(invoice.due_date ?? '');
   const [supplyType, setSupplyType] = useState<string>(
     invoice.supply_type ?? '',
@@ -550,11 +553,30 @@ export function InvoiceEditSheet({
   );
   const op = usePendingOperation('Edit draft invoice');
   const busy = op.pending;
+  // Same searchable picker + inline add as the new invoice form, sharing this
+  // sheet's ONE pending operation. While the identity is locked (already sent
+  // to the customer) the recorded choice stays a read-only control instead.
+  const [running, setRunning] = useState<'save' | 'customer'>('save');
+  const customer = useCounterparty({
+    role: 'customer',
+    op,
+    onStart: () => setRunning('customer'),
+    initial: invoice.customer_id,
+    context: 'edit',
+  });
+  const customerId = identityLocked
+    ? invoice.customer_id == null
+      ? ''
+      : String(invoice.customer_id)
+    : customer.selectedId === null
+      ? ''
+      : String(customer.selectedId);
   const [saveError, setSaveError] = useState<string | null>(null);
   const values = {
     ...f.draft,
     number,
     customerId,
+    customer: customer.guardValue,
     dueDate,
     supplyType,
     placeRule,
@@ -574,9 +596,12 @@ export function InvoiceEditSheet({
   const dueError =
     dueDate !== '' && !isRealDate(dueDate) ? 'Pick a valid date' : null;
   const valid = f.valid && numberError === null && dueError === null;
+  const blocked = identityLocked ? null : customer.blocker;
+  const canSave = valid && blocked === null;
 
   const save = () => {
-    if (!valid) return;
+    if (!canSave) return;
+    setRunning('save');
     const id = invoice.id;
     const req = {
       ...(identityLocked
@@ -638,23 +663,28 @@ export function InvoiceEditSheet({
             onChange={(e) => setNumber(e.target.value)}
           />
         </Field>
-        <Field
-          label="Customer"
-          error={lookupError(entitiesQ, 'customers')}
-          hint={
-            identityLocked
-              ? 'Locked — already sent to the customer'
-              : 'Optional'
-          }
-        >
-          <EntitySelect
-            value={customerId}
-            onChange={setCustomerId}
-            options={customers}
-            noneLabel="— none —"
-            disabled={identityLocked}
+        {identityLocked ? (
+          <Field
+            label="Customer"
+            error={lookupError(entitiesQ, 'customers')}
+            hint="Locked — already sent to the customer"
+          >
+            <EntitySelect
+              value={customerId}
+              onChange={() => undefined}
+              options={customers}
+              noneLabel="— none —"
+              disabled
+            />
+          </Field>
+        ) : (
+          <CounterpartyField
+            cp={customer}
+            hint="Optional — leave it unpicked for none; search, or add a new customer here"
+            busy={busy && running === 'customer'}
+            error={null}
           />
-        </Field>
+        )}
         <Field label={`Gross (${f.cur || '—'})`} error={f.errors.gross}>
           <TextInput
             inputMode="decimal"
@@ -726,9 +756,10 @@ export function InvoiceEditSheet({
 
       <SaveError message={saveError} />
 
-      <Button className="w-full" busy={busy} disabled={!valid} onClick={save}>
+      <Button className="w-full" busy={busy} disabled={!canSave} onClick={save}>
         Save draft
       </Button>
+      <BlockedReason reason={blocked} />
     </EditShell>
   );
 }

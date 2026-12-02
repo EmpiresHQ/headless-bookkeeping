@@ -197,6 +197,10 @@ describe('ClassifyExpenseSheet', () => {
     });
     const onDone = renderSheet();
     expect(await screen.findByText(/no saved ai facts/i)).toBeInTheDocument();
+    expect(screen.getByLabelText('Currency')).toHaveValue('');
+    fireEvent.change(screen.getByLabelText('Currency'), {
+      target: { value: 'EUR' },
+    });
     expect(screen.getByLabelText(/amount \(eur\)/i)).toHaveValue('');
     expect(screen.getByLabelText('VAT (EUR)')).toHaveValue('');
     expect(api.getDocumentReclassify).not.toHaveBeenCalled();
@@ -475,14 +479,56 @@ describe('ClassifyExpenseSheet', () => {
     expect(regKey).not.toHaveAttribute('aria-invalid');
   });
 
-  it('auto-computes VAT at 22% while the VAT field is untouched, then stops', async () => {
+  it('requires explicit currency and zero VAT confirmation when extraction has no currency', async () => {
+    const payload = await api.getDocumentDetails(12);
+    if (!payload.classification?.ok) throw Error('Fixture lacks facts');
+    vi.mocked(api.getDocumentDetails).mockResolvedValue({
+      ...payload,
+      classification: {
+        ...payload.classification,
+        result: {
+          ...payload.classification.result,
+          currency: '',
+          vat_amount: 0,
+        },
+      },
+    });
+    renderSheet();
+    await screen.findByDisplayValue('48.20');
+    expect(screen.getByLabelText('Currency')).toHaveValue('');
+    fireEvent.change(screen.getByPlaceholderText(/search suppliers/i), {
+      target: { value: 'circle' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Circle K Eesti AS/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Create expense/ }));
+    expect(api.manualClassify).not.toHaveBeenCalled();
+    expect(
+      await screen.findByText('Choose a 3-letter currency code'),
+    ).toBeVisible();
+    fireEvent.change(screen.getByLabelText('Currency'), {
+      target: { value: 'EUR' },
+    });
+    fireEvent.click(
+      screen.getByRole('checkbox', {
+        name: 'I checked the document: VAT is zero',
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Create expense/ }));
+    await waitFor(() =>
+      expect(api.manualClassify).toHaveBeenCalledWith(
+        12,
+        expect.objectContaining({ currency: 'EUR', vat_amount: 0 }),
+      ),
+    );
+  });
+
+  it('preserves extracted and manually entered VAT when gross changes', async () => {
     renderSheet();
     const gross = await screen.findByLabelText(/amount \(eur\)/i);
     fireEvent.change(gross, { target: { value: '100.00' } });
-    // 10000 * 22 / 122 = 1803
-    expect(screen.getByDisplayValue('18.03')).toBeInTheDocument();
+    expect(screen.getByLabelText('VAT (EUR)')).toHaveValue('8.67');
     // Exact-string match: a /vat/i regex would also hit "VAT marking".
-    const vat = screen.getByLabelText('VAT (EUR)');
+    const vat = await screen.findByLabelText('VAT (EUR)');
     fireEvent.change(vat, { target: { value: '0.00' } });
     fireEvent.change(gross, { target: { value: '50.00' } });
     expect(screen.getByDisplayValue('0.00')).toBeInTheDocument(); // manual VAT kept
@@ -550,8 +596,8 @@ describe('ClassifyExpenseSheet', () => {
     fireEvent.change(screen.getByLabelText('Amount (USD)'), {
       target: { value: '1200' },
     });
-    // 120000 * 22 / 122 = 21639 — unchanged by the currency switch below.
-    expect(screen.getByLabelText('VAT (USD)')).toHaveValue('216.39');
+    // Recorded VAT is unchanged by amount and currency edits.
+    expect(screen.getByLabelText('VAT (USD)')).toHaveValue('8.67');
     expect(
       screen.getByRole('button', { name: 'Create expense · −1200.00 USD' }),
     ).toBeInTheDocument();
@@ -560,7 +606,7 @@ describe('ClassifyExpenseSheet', () => {
       target: { value: 'SEK' },
     });
     expect(screen.getByLabelText('Amount (SEK)')).toHaveValue('1200');
-    expect(screen.getByLabelText('VAT (SEK)')).toHaveValue('216.39');
+    expect(screen.getByLabelText('VAT (SEK)')).toHaveValue('8.67');
     fireEvent.change(screen.getByLabelText('Currency'), {
       target: { value: 'USD' },
     });
@@ -579,7 +625,7 @@ describe('ClassifyExpenseSheet', () => {
         12,
         expect.objectContaining({
           gross_amount: 120000,
-          vat_amount: 21639,
+          vat_amount: 867,
           currency: 'USD',
         }),
       ),
@@ -668,7 +714,7 @@ describe('ClassifyExpenseSheet', () => {
   it('unsaved guard (#250): the prefill is not an edit; a VAT typed then reverted to the prefill closes without asking', async () => {
     const onOpenChange = vi.fn();
     renderSheet(vi.fn(), onOpenChange);
-    const vat = screen.getByLabelText('VAT (EUR)');
+    const vat = await screen.findByLabelText('VAT (EUR)');
     await waitFor(() => expect(vat).toHaveValue('8.67'));
 
     fireEvent.change(vat, { target: { value: '10.00' } });
@@ -741,7 +787,7 @@ describe('ClassifyExpenseSheet', () => {
   it('source document (#257): viewable from the form; switching keeps typed input and the dirty guard', async () => {
     const onOpenChange = vi.fn();
     renderSheet(vi.fn(), onOpenChange);
-    const vat = screen.getByLabelText('VAT (EUR)');
+    const vat = await screen.findByLabelText('VAT (EUR)');
     await waitFor(() => expect(vat).toHaveValue('8.67'));
     fireEvent.change(vat, { target: { value: '10.00' } });
 

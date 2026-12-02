@@ -98,6 +98,7 @@ describe('TxCandidates', () => {
     renderWithClient(
       <CandidatesWithOp
         statementId={3}
+        baseCurrency="EUR"
         tx={TX as never}
         result={RESULT}
         preselectVoucherIds={[70]}
@@ -118,6 +119,7 @@ describe('TxCandidates', () => {
     renderWithClient(
       <CandidatesWithOp
         statementId={3}
+        baseCurrency="EUR"
         tx={TX as never}
         result={RESULT}
         preselectVoucherIds={[]}
@@ -151,6 +153,7 @@ describe('TxCandidates', () => {
     renderWithClient(
       <CandidatesWithOp
         statementId={3}
+        baseCurrency="EUR"
         tx={TX as never}
         result={{
           ...RESULT,
@@ -201,6 +204,7 @@ describe('TxCandidates', () => {
     renderWithClient(
       <CandidatesWithOp
         statementId={3}
+        baseCurrency="EUR"
         tx={TX as never}
         result={RESULT}
         preselectVoucherIds={[70, 71]}
@@ -213,6 +217,7 @@ describe('TxCandidates', () => {
         [91, 92],
         50000,
         expect.anything(),
+        'EUR',
       ),
     );
     expect(api.manualMatch).toHaveBeenNthCalledWith(1, 3, {
@@ -255,6 +260,7 @@ describe('TxCandidates', () => {
     renderWithClient(
       <CandidatesWithOp
         statementId={3}
+        baseCurrency="EUR"
         tx={TX as never}
         result={CLAMP_RESULT}
         preselectVoucherIds={[80]}
@@ -263,7 +269,12 @@ describe('TxCandidates', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Match 500.00 €' }));
     await waitFor(() =>
-      expect(onMatched).toHaveBeenCalledWith([91], 50000, expect.anything()),
+      expect(onMatched).toHaveBeenCalledWith(
+        [91],
+        50000,
+        expect.anything(),
+        'EUR',
+      ),
     );
     expect(api.manualMatch).toHaveBeenCalledWith(3, {
       bankTransactionId: 9,
@@ -307,6 +318,7 @@ describe('TxCandidates', () => {
     renderWithClient(
       <CandidatesWithOp
         statementId={3}
+        baseCurrency="EUR"
         tx={TX as never}
         result={SKIP_RESULT}
         preselectVoucherIds={[90, 91]}
@@ -315,7 +327,12 @@ describe('TxCandidates', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Match 300.00 €' }));
     await waitFor(() =>
-      expect(onMatched).toHaveBeenCalledWith([91], 30000, expect.anything()),
+      expect(onMatched).toHaveBeenCalledWith(
+        [91],
+        30000,
+        expect.anything(),
+        'EUR',
+      ),
     );
     expect(api.manualMatch).toHaveBeenCalledTimes(1);
     expect(api.manualMatch).toHaveBeenCalledWith(3, {
@@ -357,6 +374,7 @@ describe('TxCandidates', () => {
     renderWithClient(
       <CandidatesWithOp
         statementId={3}
+        baseCurrency="EUR"
         tx={TX as never}
         result={EXACT_RESULT}
         preselectVoucherIds={[95]}
@@ -365,7 +383,12 @@ describe('TxCandidates', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Match 250.00 €' }));
     await waitFor(() =>
-      expect(onMatched).toHaveBeenCalledWith([99], 25000, expect.anything()),
+      expect(onMatched).toHaveBeenCalledWith(
+        [99],
+        25000,
+        expect.anything(),
+        'EUR',
+      ),
     );
     expect(api.manualMatch).toHaveBeenCalledWith(3, {
       bankTransactionId: 9,
@@ -396,6 +419,7 @@ describe('TxCandidates', () => {
     renderWithClient(
       <CandidatesWithOp
         statementId={3}
+        baseCurrency="EUR"
         tx={TX as never}
         result={RESULT}
         preselectVoucherIds={[70]}

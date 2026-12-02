@@ -42,10 +42,14 @@ describe('AppLayout', () => {
     vi.mocked(api.getPendingApprovals).mockResolvedValue([]);
   });
 
-  it('renders all five sections in both navs and the outlet content', () => {
+  it('keeps five mobile destinations and additional desktop work areas', () => {
     renderShell();
-    expect(screen.getAllByRole('link', { name: /inbox/i })).toHaveLength(2);
-    expect(screen.getAllByRole('link', { name: /books/i })).toHaveLength(2);
+    expect(screen.getAllByRole('link', { name: /inbox/i })).toHaveLength(1);
+    expect(screen.getAllByRole('link', { name: /overview/i })).toHaveLength(2);
+    expect(
+      screen.getAllByRole('link', { name: /counterparties/i }),
+    ).toHaveLength(1);
+    expect(screen.getAllByRole('link', { name: /documents/i })).toHaveLength(2);
     expect(screen.getAllByRole('link', { name: /bank/i })).toHaveLength(2);
     expect(screen.getAllByRole('link', { name: /reports/i })).toHaveLength(2);
     expect(screen.getAllByRole('link', { name: /settings/i })).toHaveLength(2);
@@ -63,7 +67,13 @@ describe('AppLayout', () => {
   it('puts the desktop sidebar links in a labeled nav landmark (#378)', () => {
     renderShell();
     const sidebar = screen.getByRole('navigation', { name: 'Primary' });
-    for (const name of [/inbox/i, /books/i, /bank/i, /reports/i, /settings/i]) {
+    for (const name of [
+      /inbox/i,
+      /documents/i,
+      /bank/i,
+      /reports/i,
+      /settings/i,
+    ]) {
       expect(within(sidebar).getByRole('link', { name })).toBeInTheDocument();
     }
     expect(
@@ -77,12 +87,12 @@ describe('AppLayout', () => {
   it('marks the active section', () => {
     renderShell('/books');
     const active = screen
-      .getAllByRole('link', { name: /books/i })
+      .getAllByRole('link', { name: /documents/i })
       .map((a) => a.getAttribute('aria-current'));
     expect(active).toContain('page');
   });
 
-  it('shows the live inbox badge in BOTH navs (triage + approvals summed)', async () => {
+  it('shows queue count on desktop Inbox and mobile Overview', async () => {
     vi.mocked(api.getNeedsTriageItems).mockResolvedValue([
       {
         id: 1,

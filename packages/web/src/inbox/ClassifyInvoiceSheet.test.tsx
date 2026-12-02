@@ -94,6 +94,11 @@ describe('ClassifyInvoiceSheet', () => {
   it('requires the invoice number', async () => {
     renderSheet();
     const nr = await screen.findByDisplayValue('2026-018');
+    fireEvent.click(
+      screen.getByRole('checkbox', {
+        name: 'I checked the document: VAT is zero',
+      }),
+    );
     fireEvent.change(nr, { target: { value: '' } });
     // Blank is not red before an attempt (#265)…
     expect(nr).not.toHaveAttribute('aria-invalid');
@@ -119,6 +124,11 @@ describe('ClassifyInvoiceSheet', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: /Nordic Consulting/ }));
     fireEvent.click(
+      await screen.findByRole('checkbox', {
+        name: 'I checked the document: VAT is zero',
+      }),
+    );
+    fireEvent.click(
       screen.getByRole('button', { name: 'Record invoice · +1200.00 €' }),
     );
     await waitFor(() =>
@@ -138,6 +148,58 @@ describe('ClassifyInvoiceSheet', () => {
       document_id: 12,
       invoice_id: 60,
     });
+  });
+
+  it('requires confirmation of an extracted zero before recording it', async () => {
+    renderSheet();
+    const submit = await screen.findByRole('button', {
+      name: 'Record invoice · +1200.00 €',
+    });
+    fireEvent.click(submit);
+    expect(
+      await screen.findByText(
+        'Confirm that the document states zero VAT, or edit the VAT amount',
+      ),
+    ).toBeVisible();
+    expect(api.manualClassifyInvoice).not.toHaveBeenCalled();
+    fireEvent.click(
+      screen.getByRole('checkbox', {
+        name: 'I checked the document: VAT is zero',
+      }),
+    );
+    fireEvent.click(submit);
+    await waitFor(() =>
+      expect(api.manualClassifyInvoice).toHaveBeenCalledWith(
+        12,
+        expect.objectContaining({ vat_amount: 0 }),
+      ),
+    );
+  });
+
+  it('preserves an explicit EUR choice when late extraction reports USD', async () => {
+    const payload = await api.getDocumentReclassify(12);
+    if (!payload.classification?.ok) throw Error('Fixture lacks facts');
+    const late = {
+      ...payload,
+      classification: {
+        ...payload.classification,
+        result: { ...payload.classification.result, currency: 'USD' },
+      },
+    };
+    let resolve!: (value: typeof payload) => void;
+    vi.mocked(api.getDocumentReclassify).mockReturnValue(
+      new Promise((r) => {
+        resolve = r;
+      }),
+    );
+    renderSheet();
+    expect(screen.getByLabelText('Currency')).toHaveValue('');
+    fireEvent.change(screen.getByLabelText('Currency'), {
+      target: { value: 'EUR' },
+    });
+    resolve(late);
+    await screen.findByDisplayValue('1200.00');
+    expect(screen.getByLabelText('Currency')).toHaveValue('EUR');
   });
 
   it('source document (#257): viewable from the form while typing; the number survives switching', async () => {

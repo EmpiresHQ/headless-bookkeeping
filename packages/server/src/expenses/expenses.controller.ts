@@ -9,6 +9,7 @@ import {
   ParseIntPipe,
   Query,
   Headers,
+  HttpCode,
 } from '@nestjs/common';
 import {
   ApiQuery,
@@ -29,6 +30,11 @@ import {
 } from './types';
 import type { Expense } from './types';
 import type { DraftVoucher } from '../ledger/voucher/types';
+import {
+  assertEmptyPreviewBody,
+  PositiveIntPipe,
+} from '../ledger/preview/tax-preview';
+import type { TaxPreviewProjection } from '../ledger/preview/tax-preview.types';
 import {
   expenseResponseSchema,
   expensesListResponseSchema,
@@ -146,6 +152,38 @@ export class ExpensesController {
     @Body() body: { supplier_invoice_number?: string | null },
   ) {
     return this.expensesService.setDocumentMetadata(Number(id), body);
+  }
+
+  /**
+   * Project the SAVED facts onto a draft entry — read-only (packet 09a).
+   *
+   * Body: none (an empty object at most). Unknown fields are refused, not
+   * ignored: this is not a what-if editor. Allowed side effect: a genuinely
+   * needed FX lookup may add its reference rate/probe rows to the existing
+   * cache. Nothing is posted, approved, reserved, numbered or audited, and the
+   * answer is provisional — posting revalidates through rules, policy,
+   * approvals and the period lock.
+   */
+  @HttpCode(200)
+  @Post(':id/tax-preview')
+  @ApiOperation({
+    summary: 'Project the saved expense facts onto a draft entry',
+    description:
+      'Read-only projection for a draft or pending expense, using the same ' +
+      'builder posting uses. Returns status "projected" with the lines and the ' +
+      'decisions the projection made, never a voucher number or identity. ' +
+      'Empty body only. 404 for an unknown id, 400 for a non-positive id or ' +
+      'any body field, 409 for a posted/reversed object or when its facts ' +
+      'change during the projection, 422 for unresolved VAT facts (with code/' +
+      'missing_facts/how_to_resolve) and the FX error as-is.',
+  })
+  @ApiParam({ name: 'id', description: 'Expense id (positive integer)' })
+  async taxPreview(
+    @Param('id', PositiveIntPipe) id: number,
+    @Body() body: unknown,
+  ): Promise<TaxPreviewProjection> {
+    assertEmptyPreviewBody(body);
+    return this.expensesService.previewTaxProjection(id);
   }
 
   @Post(':id/generate-draft')

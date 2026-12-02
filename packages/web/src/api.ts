@@ -1,3 +1,4 @@
+import type { EuVatFacts } from './books/taxFacts';
 import {
   apiFetch,
   apiFetchRaw,
@@ -11,12 +12,13 @@ import {
  * SalesInvoice, DocumentRow, ReportingPeriod) are intentional DISPLAY SUBSETS
  * of the backend response objects — they declare only the fields the read tabs
  * render, not every field the server returns. TypeScript structural typing
- * makes a subset a valid view over the richer payload. Two deliberate
- * exclusions:
- *  - audit/linkage fields we don't show (created_at/updated_at, document_id, …);
- *  - the ledger linkage `voucher_id` is omitted ON PURPOSE — ADR-0001/ADR-0030
- *    keep the double-entry ledger hidden from the operator UI.
- * Add a field to those only when a tab actually displays it.
+ * makes a subset a valid view over the richer payload. Audit fields we don't
+ * show (created_at/updated_at, document_id, …) stay out.
+ *
+ * `voucher_id` IS part of the read surface now: [ADR-0045] lets the accountant
+ * inspect the posted entry of a business object (see the Entries section).
+ * It is READ-ONLY provenance — never sent back in a create/edit/post body, and
+ * a posted entry is never recalculated from today's plugin rules.
  *
  * The config interfaces (Setting, PolicyConfig) are full mirrors of their
  * backend schemas — the Settings page edits every field.
@@ -24,7 +26,13 @@ import {
 export interface Organization {
   id: number;
   country: string;
+  /** The stored override; null means "inherit the country plugin's default". */
   base_currency: string | null;
+  /**
+   * The EFFECTIVE base currency, resolved server-side from the active country
+   * plugin when `base_currency` is null (optional for compatibility).
+   */
+  effective_base_currency?: string | null;
   vat_registered: boolean;
   // Issue #211: being liable for VAT and being entitled to deduct it are
   // different questions, so the organisation records both.
@@ -97,6 +105,8 @@ export interface Entity {
 }
 
 export interface Expense {
+  /** Authoritative source identity from the expense, not the archive reverse join. */
+  document_id?: number | null;
   cancelled?: boolean;
   effective_gross_amount?: number;
   id: number;
@@ -112,6 +122,11 @@ export interface Expense {
   status: string;
   // True when the posted voucher is matched to a bank transaction.
   reconciled: boolean;
+  /**
+   * The posted entry's id ([ADR-0045] accountant inspection), or null/absent
+   * while the object is not posted. READ-ONLY: never part of a write body.
+   */
+  voucher_id?: number | null;
 }
 
 export interface SalesInvoice {
@@ -136,6 +151,8 @@ export interface SalesInvoice {
   service_place_rule: ServicePlaceRule;
   // True when the posted voucher is matched to a bank transaction.
   reconciled: boolean;
+  /** Posted entry id — read-only provenance ([ADR-0045]); see Expense. */
+  voucher_id?: number | null;
 }
 
 export interface DocumentRow {
@@ -258,9 +275,13 @@ export const getCategories = () =>
  * approval detail screen: adds document_id + ai_confidence, which the list
  * subset (Expense) deliberately omits. NOT extending Expense: the single
  * fetch carries no `reconciled` flag (that is a list-endpoint enrichment).
- * voucher_id stays off the typed surface (ADR-0001/ADR-0030).
+ * `voucher_id` is carried read-only ([ADR-0045]): the Entries section reads
+ * the posted entry it names, and never sends it back on a write.
  */
 export interface ExpenseDetail {
+  eu_vat_facts?: EuVatFacts | null;
+  /** Posted entry id — read-only ([ADR-0045]); null/absent while unposted. */
+  voucher_id?: number | null;
   id: number;
   document_id: number | null;
   supplier_id: number | null;
@@ -348,6 +369,7 @@ export interface DebugTriageResult {
   document_type: string;
   gross_amount: number;
   vat_amount: number;
+  /** A 3-letter code (server default EUR). */
   currency: string;
   tax_point_date: string;
   category: string;
@@ -632,6 +654,7 @@ export const createInvoice = (input: CreateInvoiceInput) =>
 /** PATCH /api/expenses/:id — the server's closed editable-field set. Amounts
  *  are integer cents; provenance (document_id, AI facts) is not editable. */
 export interface ExpenseDraftPatch {
+  eu_vat_facts?: EuVatFacts | null;
   category?: string;
   supplier_id?: number | null;
   gross_amount?: number;
@@ -717,8 +740,9 @@ export const correctInvoice = (id: number, req: CorrectionRequest) =>
   });
 
 // ── Expense posting pipeline (draft → Rules → Policy → post or hold) ───────
-// The endpoint also returns the posted voucher; it stays off the typed surface
-// on purpose (ADR-0001/ADR-0030 — the operator UI never consumes ledger data).
+// The response's posted voucher is not consumed HERE: a screen reads the entry
+// it names through GET /api/vouchers/:id instead ([ADR-0045]). Posting never
+// treats a preview or a request body as ledger data.
 export interface PolicyDecisionView {
   action: 'auto-post' | 'hold-for-approval';
   reason: string;
@@ -1185,8 +1209,8 @@ export const getPendingApprovals = () =>
   );
 
 // Typed to `{ approval }` only — the approve endpoint also returns the posted
-// voucher, but the operator UI deliberately never consumes ledger data
-// (ADR-0001/ADR-0030), so it stays off the client's typed surface.
+// voucher; the Entries section reads it separately through GET
+// /api/vouchers/:id ([ADR-0045]). Approval never posts a client-supplied entry.
 export const approveApproval = (id: number, approvedBy: string) =>
   apiFetch<{ approval: Approval }>(`/api/approvals/${id}/approve`, {
     method: 'POST',

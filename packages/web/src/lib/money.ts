@@ -51,12 +51,6 @@ export function centsToEuroInput(cents: number): string {
   return (cents / 100).toFixed(2);
 }
 
-/** VAT portion inside a VAT-inclusive gross at an integer percent rate:
- *  vat = gross * r / (100 + r). Used to prefill VAT from a bank-line amount. */
-export function vatFromGross(grossCents: number, ratePct: number): number {
-  return Math.round((grossCents * ratePct) / (100 + ratePct));
-}
-
 /** Display mark for a currency: '€' for EUR (the app's existing
  *  convention), the unambiguous ISO code for anything else. Display only —
  *  nothing here converts between currencies. */
@@ -73,6 +67,30 @@ export function currencyMark(currency: string): string {
  *  renders '−−' the day a negative flows in (Plan 07 Task 1 decision). */
 export function signedEuros(cents: number): string {
   return signedMoney(cents, 'EUR');
+}
+
+/** Exact decimal digits with the typographic minus (no currency mark). */
+const amountDigits = (cents: number): string =>
+  `${cents < 0 ? '−' : ''}${(Math.abs(cents) / 100).toFixed(2)}`;
+
+/** A currency's display mark, or an EXPLICIT "not recorded" for an unknown
+ *  one (null OR an empty string) — never rendered as EUR, and never blank. */
+export const currencyLabel = (currency: string | null | undefined): string =>
+  currency === null || currency === undefined || currency === ''
+    ? '(currency not recorded)'
+    : currencyMark(currency);
+
+/**
+ * An amount in its own currency ('18.60 USD', '18.60 €'), or
+ * '18.60 (currency not recorded)' when the currency is unknown. The value is
+ * the API's cents — nothing is converted — and an unknown unit is stated, never
+ * guessed as EUR.
+ */
+export function amountWithCurrency(
+  cents: number,
+  currency: string | null | undefined,
+): string {
+  return `${amountDigits(cents)} ${currencyLabel(currency)}`;
 }
 
 /** `signedEuros` for an amount in an explicit currency ('−1200.00 USD').

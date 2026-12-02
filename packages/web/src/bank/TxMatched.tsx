@@ -1,9 +1,9 @@
 import {
   fmtCents,
-  type BankTransaction,
   type MatchRowView,
   type ReconciliationStatusRow,
 } from '../api';
+import { amountWithCurrency, currencyLabel } from '../lib/money';
 import { usePendingOperation, useSessionTask } from '../lib/pendingOperation';
 import { confirmStagedMatch, undoMatches } from '../queries/bank';
 import { ActionBar } from '../ui/ActionBar';
@@ -27,17 +27,21 @@ import { toastErr, toastOk, toastUndo } from '../ui/toast';
  */
 export function TxMatched({
   statementId,
-  tx,
   active,
   staged,
   recon,
+  baseCurrency,
   onChanged,
 }: {
   statementId: number;
-  tx: BankTransaction;
   active: MatchRowView[];
   staged: MatchRowView[];
   recon: ReconciliationStatusRow | undefined;
+  /**
+   * The organisation's effective base currency: coverage and matched amounts
+   * are BASE cents. Null is stated as not recorded — never shown as EUR.
+   */
+  baseCurrency: string | null;
   onChanged: () => void;
 }) {
   const op = usePendingOperation('Matched line');
@@ -45,12 +49,11 @@ export function TxMatched({
   const busy = op.pending;
   const all = [...active, ...staged];
 
+  // Coverage is a BASE amount: one currency label for the whole figure.
   const coverage =
     recon === undefined
       ? null
-      : recon.remaining <= 0
-        ? `full · ${fmtCents(recon.matchedSum)} of ${fmtCents(recon.amountBase)} €`
-        : `partial · ${fmtCents(recon.matchedSum)} of ${fmtCents(recon.amountBase)} €`;
+      : `${recon.remaining <= 0 ? 'full' : 'partial'} · ${fmtCents(recon.matchedSum)} of ${fmtCents(recon.amountBase)} ${currencyLabel(baseCurrency)}`;
 
   const onUnmatch = () => {
     const ids = all.map((m) => m.id);
@@ -68,7 +71,10 @@ export function TxMatched({
 
   const onConfirm = () => {
     const ids = staged.map((m) => m.id);
-    const amount = tx.amount;
+    // The confirmed matches are BASE amounts; freeze the unit with them so a
+    // query refresh cannot relabel the receipt.
+    const base = baseCurrency;
+    const amount = staged.reduce((sum, m) => sum + m.amountMatched, 0);
     op.run(
       async (ctx) => {
         for (const id of ids) {
@@ -80,7 +86,7 @@ export function TxMatched({
         onSuccess: () => {
           // Undo belongs to the session that confirmed.
           const undo = sessionTask();
-          toastUndo(`Confirmed · ${fmtCents(Math.abs(amount))} €`, () =>
+          toastUndo(`Confirmed · ${amountWithCurrency(amount, base)}`, () =>
             undo((stage) => undoMatches(statementId, ids, stage), {
               onSuccess: onChanged,
               onError: (e) => {
@@ -131,7 +137,7 @@ export function TxMatched({
               <div
                 className={`${ROW_TRAILING} text-[14px] font-bold tabular-nums`}
               >
-                {fmtCents(m.amountMatched)} €
+                {amountWithCurrency(m.amountMatched, baseCurrency)}
               </div>
             </div>
           </div>

@@ -124,7 +124,7 @@ describe('PeriodScreen', () => {
     expect(await screen.findByText('July 2026')).toBeInTheDocument();
     expect(screen.getByText(/Live preview/)).toBeInTheDocument();
     expect(
-      screen.getByText('Sales taxed at 24% — net (row 1)'),
+      screen.getByText('Standard-rate sales — net (row 1)'),
     ).toBeInTheDocument();
     expect(
       screen.getByText('VAT deductible on purchases (row 5)'),
@@ -305,7 +305,7 @@ describe('PeriodScreen', () => {
     ).toBeInTheDocument();
     expect(
       await screen.findByText(
-        "Couldn't check INF invoice numbers — Service Unavailable",
+        "Couldn't check supplier invoice numbers — Service Unavailable",
       ),
     ).toBeInTheDocument();
     expect(

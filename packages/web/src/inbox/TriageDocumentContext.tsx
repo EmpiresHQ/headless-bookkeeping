@@ -1,7 +1,7 @@
-import type { DocumentDetails } from '../api';
+import { fmtCents, type DocumentDetails } from '../api';
 import { KeyValue, ListGroup } from '../ui/List';
-import { absoluteDateFromIso, vatRatePct } from './format';
-import { signedEuros } from '../lib/money';
+import { absoluteDateFromIso } from './format';
+import { currencyMark } from '../lib/money';
 
 export function TriageDocumentContext({
   details,
@@ -10,6 +10,10 @@ export function TriageDocumentContext({
 }) {
   const classification = details?.classification;
   const ocr = details?.ocr;
+  const currency =
+    classification?.ok === true
+      ? currencyMark(classification.result.currency) || 'currency not recorded'
+      : '';
 
   return (
     <>
@@ -17,14 +21,11 @@ export function TriageDocumentContext({
         <ListGroup label="Extracted facts">
           <KeyValue
             k="Amount"
-            v={signedEuros(-classification.result.gross_amount)}
+            v={`${fmtCents(classification.result.gross_amount)} ${currency}`}
           />
           <KeyValue
             k="VAT"
-            v={formatVat(
-              classification.result.gross_amount,
-              classification.result.vat_amount,
-            )}
+            v={`${fmtCents(classification.result.vat_amount)} ${currency}`}
           />
           <KeyValue
             k="Date"
@@ -59,11 +60,4 @@ export function TriageDocumentContext({
       )}
     </>
   );
-}
-
-function formatVat(gross: number, vat: number): string {
-  const rate = vatRatePct(gross, vat);
-  return rate === null
-    ? `${(vat / 100).toFixed(2)} €`
-    : `${(vat / 100).toFixed(2)} € (${rate}%)`;
 }

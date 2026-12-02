@@ -35,6 +35,7 @@ function mount(props: Partial<Parameters<typeof CorrectSheet>[0]> = {}) {
               path="/books/expenses/:id"
               element={
                 <CorrectSheet
+                  currency="EUR"
                   open
                   onOpenChange={() => undefined}
                   objectType="expense"
@@ -151,4 +152,13 @@ describe('CorrectSheet', () => {
     expect(await screen.findByText('CN FORM')).toBeInTheDocument();
     expect(correctExpense).not.toHaveBeenCalled();
   });
+});
+
+it('labels correction fields and the posted amount in the original currency', async () => {
+  mount({ currency: 'USD' });
+  expect(await screen.findByLabelText('New gross (USD)')).toHaveValue('650.00');
+  expect(screen.getByLabelText('New VAT (USD)')).toHaveValue('117.21');
+  expect(
+    screen.getByRole('button', { name: 'Post correction · −650.00 USD' }),
+  ).toBeInTheDocument();
 });

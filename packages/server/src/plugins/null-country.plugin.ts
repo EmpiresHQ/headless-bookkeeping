@@ -43,12 +43,22 @@ import {
   KmdBaseClassification,
   VatComputation,
 } from './country-plugin-retrieval.interface';
-import { NULL_VAT_CODE } from '../ledger/posting/vat-constants';
+import {
+  NULL_STANDARD_VAT_DESCRIPTION,
+  NULL_VAT_CODE,
+} from '../ledger/posting/vat-constants';
 import { AllowanceRates, AllowanceType } from './allowance-rates.types';
 import type {
   FringeBenefitTax,
   HealthAllowanceRules,
 } from './health-allowance.types';
+import type {
+  VatCodeDirectory,
+  VatCodeDirection,
+  VatCodeLifecycle,
+  VatCodeOwner,
+  VatRateBasis,
+} from './vat-directory.types';
 
 /**
  * Re-exported for backward compatibility with existing importers. The SOURCE
@@ -84,6 +94,53 @@ const CATEGORY_ACCOUNTS: Readonly<Record<string, string>> = {
   furniture: 'FIXED_ASSETS_FURNITURE',
 };
 
+/**
+ * THE Null plugin's VAT codes, with the description that makes each one
+ * honest (ADR-0044). Co-located with the set so `getVATCodes()` cannot grow a
+ * code without a description.
+ *
+ * This plugin is a NEUTRAL FALLBACK for real deployments with no
+ * country-specific plugin configured — not a statutory implementation. The
+ * `IE_`-prefixed codes are neutral placeholders that make no claim about any
+ * country's VAT law, and NULL_STANDARD is the kernel's non-reportable
+ * sentinel (described once by the kernel itself). `statutory: false` and a
+ * null jurisdiction are how the directory states that honestly.
+ */
+const NULL_VAT_CODES: Readonly<
+  Record<
+    string,
+    {
+      label: string;
+      direction: VatCodeDirection;
+      purpose: string;
+      lifecycle: VatCodeLifecycle;
+      rateBasis: VatRateBasis;
+      owner: VatCodeOwner;
+    }
+  >
+> = {
+  // Kernel-owned sentinel: its description is the kernel's single source.
+  [NULL_VAT_CODE]: { ...NULL_STANDARD_VAT_DESCRIPTION },
+  IE_INPUT_23: {
+    label: 'Neutral fallback purchase code',
+    direction: 'input',
+    purpose:
+      'A neutral placeholder used for a purchase while no country-specific plugin is active. It is not a statutory VAT treatment and makes no jurisdiction claim.',
+    lifecycle: 'current',
+    rateBasis: 'static',
+    owner: 'plugin',
+  },
+  IE_OUTPUT_23: {
+    label: 'Neutral fallback sale code',
+    direction: 'output',
+    purpose:
+      'A neutral placeholder used for a sale while no country-specific plugin is active. It is not a statutory VAT treatment and makes no jurisdiction claim.',
+    lifecycle: 'current',
+    rateBasis: 'static',
+    owner: 'plugin',
+  },
+};
+
 /** Title-cases a category key into a display label ("bank fee" → "Bank Fee"). */
 function labelFor(key: string): string {
   return key.replace(/\b\w/g, (c) => c.toUpperCase());
@@ -109,7 +166,38 @@ export class NullCountryPlugin implements CountryPlugin {
   }
 
   getVATCodes(): VATCode[] {
-    return [NULL_VAT_CODE, 'IE_INPUT_23', 'IE_OUTPUT_23'];
+    return Object.keys(NULL_VAT_CODES);
+  }
+
+  /**
+   * The neutral plugin's directory (ADR-0044): readable codes with an explicit
+   * "not statutory" identity. `jurisdiction: null` and `statutory: false` mean
+   * no country claim — the IE-prefixed codes are a scaffold, not Irish tax law.
+   */
+  getVatCodeDirectory(): VatCodeDirectory {
+    return {
+      plugin: {
+        id: this.getName(),
+        jurisdiction: null,
+        statutory: false,
+        note: 'Neutral fallback — no country-specific VAT plugin is active; these codes are not a statutory VAT implementation and make no jurisdiction claim.',
+        capabilities: {
+          oss: false,
+          limitations: [
+            'Neutral fallback: no country-specific VAT rules, return classification or OSS treatment are implemented.',
+          ],
+        },
+      },
+      codes: Object.entries(NULL_VAT_CODES).map(([code, meta]) => ({
+        code,
+        label: meta.label,
+        direction: meta.direction,
+        purpose: meta.purpose,
+        lifecycle: meta.lifecycle,
+        rateBasis: meta.rateBasis,
+        owner: meta.owner,
+      })),
+    };
   }
 
   resolveCategoryMapping(

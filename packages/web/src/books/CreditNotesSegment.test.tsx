@@ -122,6 +122,22 @@ function mount(ui: ReactElement, url = '/books?seg=credit-notes') {
 }
 
 describe('Credit notes', () => {
+  it('shows VAT in the credit note currency, independently of the credited document', async () => {
+    seed();
+    vi.mocked(getCreditNote).mockResolvedValue({
+      ...NOTE,
+      currency: 'USD',
+    } as never);
+    mount(
+      <Routes>
+        <Route path="/books/credit-notes/:id" element={<CreditNoteScreen />} />
+      </Routes>,
+      '/books/credit-notes/7',
+    );
+    expect(await screen.findByText('72.13 USD')).toBeVisible();
+    expect(screen.queryByText('72.13 €')).toBeNull();
+  });
+
   it('rows are titled by the credited object with context, amount signed against income', async () => {
     seed();
     mount(<CreditNotesSegment q="" />);

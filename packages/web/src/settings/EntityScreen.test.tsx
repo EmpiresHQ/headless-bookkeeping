@@ -137,7 +137,7 @@ describe('EntityScreen (asset §8 card)', () => {
     const link = await screen.findByRole('link', { name: /Expenses · 2/ });
     expect(link).toHaveAttribute(
       'href',
-      '/books?seg=expenses&q=Circle+K+Eesti+AS',
+      '/documents?type=acquisitions&counterparty=3',
     );
     expect(screen.getByText('−58.20 €')).toBeInTheDocument();
     // Aliases (registration_key is identity, NOT an alias chip).
@@ -266,7 +266,7 @@ describe('EntityScreen (asset §8 card)', () => {
   it('bad :id → honest not-found, no fetch storm', async () => {
     mount('banana');
     expect(
-      await screen.findByText('This entity does not exist'),
+      await screen.findByText('This counterparty does not exist'),
     ).toBeInTheDocument();
     expect(getEntity).not.toHaveBeenCalled();
   });

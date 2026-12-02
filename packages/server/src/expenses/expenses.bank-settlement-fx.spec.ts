@@ -149,6 +149,55 @@ describe('ExpensesService bank-settlement FX (integration, issue #403)', () => {
       taxStatus: 'taxable_business',
     });
 
+  it('refuses a tax preview if its bank valuation evidence changes during projection', async () => {
+    const bankId = await seedBankLine({
+      date: '2026-06-19',
+      debit: 811,
+      sourceCurrency: 'DKK',
+      sourceAmount: 6000,
+      fxRate: 0.1338333,
+      fee: 8,
+      descriptor: 'NEXT HOUSE COPENHAGEN',
+    });
+    const supplier = await nextHouseSupplier();
+    const expense = await service.createExpense({
+      document_id: null,
+      supplier_id: supplier.id,
+      category: 'travel',
+      gross_amount: 6000,
+      vat_amount: 1200,
+      currency: 'DKK',
+      tax_point_date: '2026-06-19',
+      service_place_rule: 'immovable_property',
+      place_of_supply_country: 'DK',
+    });
+    const original = service.previewPatchedDraft.bind(service);
+    const spy = jest
+      .spyOn(service, 'previewPatchedDraft')
+      .mockImplementationOnce(async (...args) => {
+        const draft = await original(...args);
+        // A new identity means this bank line no longer supports this purchase.
+        await db
+          .updateTable('bank_transaction')
+          .set({ counterparty_descriptor: 'Different merchant' })
+          .where('id', '=', bankId)
+          .execute();
+        return draft;
+      });
+    try {
+      await expect(
+        service.previewTaxProjection(expense.id),
+      ).rejects.toMatchObject({
+        response: { code: 'tax_preview_facts_moved', retryable: true },
+      });
+      expect(
+        await db.selectFrom('bank_settlement_usage').selectAll().execute(),
+      ).toEqual([]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('values an eligible local foreign purchase at the bank\u2019s same-day settlement rate (Next House fixture)', async () => {
     await seedBankLine({
       date: '2026-06-19',

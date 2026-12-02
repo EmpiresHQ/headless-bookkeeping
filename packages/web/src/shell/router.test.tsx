@@ -166,13 +166,15 @@ describe('router', () => {
     expect(screen.getByLabelText('API token')).toHaveValue('');
   });
 
-  it('redirects / to /inbox and renders the new queue screen', async () => {
+  it('redirects / to the accountant overview', async () => {
     const router = renderAt('/');
-    expect(router.state.location.pathname).toBe('/inbox');
+    expect(router.state.location.pathname).toBe('/overview');
     expect(
-      await screen.findByRole('heading', { name: 'Inbox' }),
+      await screen.findByRole('heading', { name: 'Overview' }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: /^All$/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Intake and approvals' }),
+    ).toBeInTheDocument();
   });
 
   it('redirects legacy /intake?expand=5 all the way to the triage detail route', async () => {
@@ -201,12 +203,19 @@ describe('router', () => {
   it.each([
     ['/expenses', 'seg=expenses'],
     ['/invoices', 'seg=invoices'],
-    ['/documents', 'seg=documents'],
     ['/credit-notes', 'seg=credit-notes'],
   ])('redirects legacy %s to /books?%s', (from, expectedSearch) => {
     const router = renderAt(from);
     expect(router.state.location.pathname).toBe('/books');
     expect(router.state.location.search).toContain(expectedSearch);
+  });
+
+  it('mounts the unified register at /documents', async () => {
+    const router = renderAt('/documents');
+    expect(
+      await screen.findByRole('heading', { name: 'Documents' }),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/documents');
   });
 
   it('mounts BooksScreen at /books', async () => {
@@ -268,10 +277,10 @@ describe('router', () => {
     expect(await screen.findByText('Organization')).toBeInTheDocument();
   });
 
-  it('mounts EntitiesScreen at /settings/entities', async () => {
+  it('mounts the Counterparties directory at /settings/entities', async () => {
     renderAt('/settings/entities');
     expect(
-      await screen.findByRole('heading', { name: 'Entities' }),
+      await screen.findByRole('heading', { name: 'Counterparties' }),
     ).toBeInTheDocument();
   });
 
@@ -356,10 +365,9 @@ describe('router', () => {
     expect(
       await screen.findByRole('heading', { name: 'Bank' }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Import' })).toHaveAttribute(
-      'href',
-      '/bank/import',
-    );
+    expect(
+      screen.getByRole('link', { name: 'Import statement' }),
+    ).toHaveAttribute('href', '/bank/import');
   });
 });
 
@@ -399,10 +407,20 @@ describe('unknown address', () => {
     );
     expect(
       sections.getAllByRole('link').map((a) => a.getAttribute('href')),
-    ).toEqual(['/inbox', '/books', '/bank', '/reports', '/settings']);
-    fireEvent.click(sections.getByRole('link', { name: 'Books' }));
+    ).toEqual([
+      '/overview',
+      '/documents',
+      '/inbox',
+      '/bank',
+      '/reports',
+      '/settings/entities',
+      '/settings/accounts',
+      '/settings/vat-codes',
+      '/settings',
+    ]);
+    fireEvent.click(sections.getByRole('link', { name: 'Documents' }));
     expect(
-      await screen.findByRole('heading', { name: 'Books' }),
+      await screen.findByRole('heading', { name: 'Documents' }),
     ).toBeInTheDocument();
     expect(router.state.historyAction).toBe('PUSH');
     await act(() => router.navigate(-1));

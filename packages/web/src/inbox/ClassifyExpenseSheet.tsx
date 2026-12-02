@@ -8,13 +8,11 @@ import {
   type TriageOutcome,
   type ServicePlaceRule,
 } from '../api';
-import { STANDARD_VAT_RATE_PCT } from '../bank/format';
 import {
   amountError,
   centsToEuroInput,
   eurosToCents,
   signedMoney,
-  vatFromGross,
 } from '../lib/money';
 import { errorMessage, usePendingOperation } from '../lib/pendingOperation';
 import { useUnsavedChanges } from '../lib/unsavedChanges';
@@ -61,7 +59,8 @@ const EMPTY_CLASSIFY = {
   category: '',
   gross: '',
   vat: '',
-  currency: 'EUR',
+  currency: '',
+  zeroVatConfirmed: false,
   date: '',
   vatMarking: '',
   invoiceNumber: '',
@@ -77,8 +76,8 @@ const EMPTY_CLASSIFY = {
  * failed) — asset §3: everything the system knows is PREFILLED from the
  * PERSISTED classification (getDocumentDetails, ADR-0039) — this NEVER
  * re-runs OCR/LLM; "Retry AI" (elsewhere in the flow) is the explicit,
- * operator-triggered re-run. The operator verifies, not types. VAT
- * auto-computes from gross at the standard rate until touched. Category
+ * operator-triggered re-run. The operator verifies, not types. Recorded VAT
+ * stays unchanged when the gross is edited. Category
  * chips are recent-first; the "usually X · N of M" hint is computed from
  * the picked supplier's real expense history (client-side — no
  * classification-memory endpoint exists).
@@ -116,7 +115,8 @@ export function ClassifyExpenseSheet({
   const [gross, setGross] = useState('');
   const [vat, setVat] = useState('');
   const [vatTouched, setVatTouched] = useState(false);
-  // null = untouched: renders/submits as EUR until the persisted currency or
+  const [zeroVatConfirmed, setZeroVatConfirmed] = useState(false);
+  // null = untouched: remains blank until the persisted currency or
   // the operator sets it. A deliberate EUR pick is non-null, so a late
   // prefill cannot overwrite it (the old `cur === 'EUR'` check could).
   const [currencyChoice, setCurrencyChoice] = useState<string | null>(null);
@@ -174,7 +174,7 @@ export function ClassifyExpenseSheet({
         cur === '' ? centsToEuroInput(c.result.gross_amount) : cur,
       );
       setVat((cur) =>
-        cur === '' ? centsToEuroInput(c.result.vat_amount) : cur,
+        !vatTouched && cur === '' ? centsToEuroInput(c.result.vat_amount) : cur,
       );
       setCurrencyChoice((cur) =>
         cur === null && c.result.currency !== '' ? c.result.currency : cur,
@@ -216,7 +216,7 @@ export function ClassifyExpenseSheet({
         category: c.result.category,
         gross: centsToEuroInput(c.result.gross_amount),
         vat: centsToEuroInput(c.result.vat_amount),
-        currency: c.result.currency !== '' ? c.result.currency : 'EUR',
+        currency: c.result.currency,
         date: c.result.tax_point_date,
         vatMarking: c.result.document_vat_marking ?? '',
         invoiceNumber: c.result.supplier_invoice_number ?? '',
@@ -234,19 +234,20 @@ export function ClassifyExpenseSheet({
     ) {
       setPrefilled(true);
     }
-  }, [detailsQ.data, prefilled]);
+  }, [detailsQ.data, prefilled, vatTouched]);
 
   // The supplier search and "show all" are view state, not input. Values
-  // are compared as displayed (an untouched currency shows EUR).
+  // are compared as displayed (an unknown currency remains blank).
   const guard = useUnsavedChanges({
     label: 'Classify',
     active: open,
     values: {
+      zeroVatConfirmed,
       supplierId: supplier?.id ?? null,
       category,
       gross,
       vat,
-      currency: currencyChoice ?? 'EUR',
+      currency: currencyChoice ?? '',
       date,
       vatMarking,
       invoiceNumber,
@@ -259,15 +260,7 @@ export function ClassifyExpenseSheet({
     baseline: prefillBase,
   });
 
-  const onGrossChange = (v: string) => {
-    setGross(v);
-    if (!vatTouched) {
-      const cents = eurosToCents(v);
-      if (cents !== null && cents > 0) {
-        setVat(centsToEuroInput(vatFromGross(cents, STANDARD_VAT_RATE_PCT)));
-      }
-    }
-  };
+  const onGrossChange = (value: string) => setGross(value);
 
   const categories = categoriesQ.data ?? [];
   const expenses = expensesQ.data ?? [];
@@ -310,7 +303,7 @@ export function ClassifyExpenseSheet({
     return `Usually ${label} · ${topCount} of ${es.length}`;
   }, [supplier, expenses, categories]);
 
-  const currency = currencyChoice ?? 'EUR';
+  const currency = currencyChoice ?? '';
   // A persisted currency outside the fixed list stays selectable, so the
   // select never shows a different value than the payload carries.
   const currencyOptions: readonly string[] = (
@@ -321,6 +314,8 @@ export function ClassifyExpenseSheet({
 
   const grossCents = eurosToCents(gross);
   const vatCents = eurosToCents(vat);
+  const needsZeroConfirmation =
+    vatCents === 0 && !vatTouched && !zeroVatConfirmed;
   // Issue #260: a loading/failed list is not an empty one. The category —
   // including one the prefill supplied — must be one the (usable) list
   // offers; a supplier a later list no longer has must be changed.
@@ -343,6 +338,7 @@ export function ClassifyExpenseSheet({
   // 3-letter currency, a YYYY-MM-DD date. A prefilled value is checked like
   // a typed one; it turns red only after a blur or a submit attempt.
   const fieldValues = {
+    vatConfirmation: zeroVatConfirmed || vatTouched,
     supplier: supplier?.id ?? null,
     gross,
     vat,
@@ -352,7 +348,7 @@ export function ClassifyExpenseSheet({
     vatMarking,
     invoiceNumber,
   };
-  const v = useFormErrors({
+  const v = useFormErrors<keyof typeof fieldValues>({
     values: fieldValues,
     errors: {
       supplier:
@@ -373,13 +369,18 @@ export function ClassifyExpenseSheet({
           : !/^\d{4}-\d{2}-\d{2}$/.test(date)
             ? `“${date}” is not a date — pick one`
             : null,
-      currency:
-        currency.length !== 3 ? 'Choose a 3-letter currency code' : null,
+      currency: !/^[A-Z]{3}$/.test(currency)
+        ? 'Choose a 3-letter currency code'
+        : null,
       category: category === '' ? 'Choose a category' : null,
       vatMarking: null,
       invoiceNumber: null,
+      vatConfirmation: needsZeroConfirmation
+        ? 'Confirm that the document states zero VAT, or edit the VAT amount'
+        : null,
     },
     labels: {
+      vatConfirmation: 'Zero VAT confirmation',
       supplier: 'Supplier',
       gross: `Amount (${currency})`,
       vat: `VAT (${currency})`,
@@ -692,7 +693,7 @@ export function ClassifyExpenseSheet({
               label={`Amount (${currency})`}
               required
               error={v.error('gross')}
-              hint={`saved from the AI read · VAT auto at ${STANDARD_VAT_RATE_PCT}%`}
+              hint="Recorded amount from the document"
             >
               <TextInput
                 {...v.bind('gross')}
@@ -728,6 +729,24 @@ export function ClassifyExpenseSheet({
           </div>
         </div>
 
+        {vatCents === 0 && !vatTouched && (
+          <Field
+            label="Zero VAT confirmation"
+            group
+            error={v.error('vatConfirmation')}
+          >
+            <label className="flex min-h-11 items-center gap-2 text-sm text-ink-2">
+              <input
+                type="checkbox"
+                {...v.bind('vatConfirmation')}
+                checked={zeroVatConfirmed}
+                onChange={(event) => setZeroVatConfirmed(event.target.checked)}
+              />
+              I checked the document: VAT is zero
+            </label>
+          </Field>
+        )}
+
         <div className="flex gap-2.5">
           <div className="flex-1">
             <Field label="Date" required error={v.error('date')}>
@@ -747,7 +766,8 @@ export function ClassifyExpenseSheet({
                 value={currency}
                 onChange={(e) => setCurrencyChoice(e.target.value)}
               >
-                {currencyOptions.map((c) => (
+                <option value="">Choose currency…</option>
+                {currencyOptions.filter(Boolean).map((c) => (
                   <option key={c} value={c}>
                     {c}
                   </option>

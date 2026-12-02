@@ -7,7 +7,7 @@ import {
   type Approval,
 } from '../api';
 import { ScreenHeader } from '../shell/Headers';
-import { signedEuros } from '../lib/money';
+import { currencyMark, signedMoney } from '../lib/money';
 import { errorMessage, usePendingOperation } from '../lib/pendingOperation';
 import { useReceipt, type ResultLink } from '../lib/resultLog';
 import {
@@ -27,7 +27,7 @@ import { LinkButton } from '../ui/LinkButton';
 import { LoadError, RefetchError } from '../ui/LoadError';
 import { toastErr, toastOk } from '../ui/toast';
 import { DocPreviewRow } from './DocPreviewRow';
-import { absoluteDate, absoluteDateFromIso, vatRatePct } from './format';
+import { absoluteDate, absoluteDateFromIso } from './format';
 import { humanizePolicyReason } from './reason';
 import {
   MatchApprovalFacts,
@@ -162,13 +162,15 @@ export function ApprovalScreen() {
 
   const heroAmount: string | null =
     approval?.object_type === 'expense' && expenseQ.data !== undefined
-      ? signedEuros(-expenseQ.data.gross_amount)
+      ? signedMoney(-expenseQ.data.gross_amount, expenseQ.data.currency)
       : approval?.object_type === 'sales_invoice'
         ? (() => {
             const inv = invoicesQ.data?.find(
               (x) => x.id === approval.object_id,
             );
-            return inv !== undefined ? signedEuros(inv.gross_amount) : null;
+            return inv !== undefined
+              ? signedMoney(inv.gross_amount, inv.currency)
+              : null;
           })()
         : null;
 
@@ -491,11 +493,7 @@ export function ApprovalScreen() {
         <ListGroup label="Facts">
           <KeyValue
             k="VAT"
-            v={
-              vatRatePct(e.gross_amount, e.vat_amount) !== null
-                ? `${fmtCents(e.vat_amount)} € (${vatRatePct(e.gross_amount, e.vat_amount)}%)`
-                : `${fmtCents(e.vat_amount)} €`
-            }
+            v={`${fmtCents(e.vat_amount)} ${currencyMark(e.currency)}`}
           />
           <KeyValue k="Tax point" v={absoluteDateFromIso(e.tax_point_date)} />
           {e.ai_confidence !== null && (
@@ -540,7 +538,10 @@ export function ApprovalScreen() {
         />
         <WhyHeldBox reason={approval.policy_reason} />
         <ListGroup label="Facts">
-          <KeyValue k="VAT" v={`${fmtCents(inv.vat_amount)} €`} />
+          <KeyValue
+            k="VAT"
+            v={`${fmtCents(inv.vat_amount)} ${currencyMark(inv.currency)}`}
+          />
           <KeyValue k="Tax point" v={absoluteDateFromIso(inv.tax_point_date)} />
           <KeyValue k="Invoice number" v={inv.invoice_number} />
         </ListGroup>

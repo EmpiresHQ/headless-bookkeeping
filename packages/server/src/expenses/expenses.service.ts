@@ -11,6 +11,14 @@ import { InjectKysely } from 'nestjs-kysely';
 import { Kysely } from 'kysely';
 import { Database } from '../database/types';
 import { DraftVoucher } from '../ledger/voucher/types';
+import {
+  buildTaxPreview,
+  withTaxPreviewGuard,
+} from '../ledger/preview/tax-preview';
+import type {
+  TaxPreviewProjection,
+  TaxPreviewSnapshot,
+} from '../ledger/preview/tax-preview.types';
 import { VoucherProjectionService } from '../ledger/projection/voucher-projection.service';
 import { PeriodLockService } from '../reporting-periods/period-lock.service';
 import { CategoryService } from '../categories/category.service';
@@ -1162,6 +1170,71 @@ export class ExpensesService {
     }
     // Our own claim from an earlier generation (or the one just inserted) —
     // idempotent, kept.
+  }
+
+  /**
+   * POST /api/expenses/:id/tax-preview (packet 09a) — project the CURRENT saved
+   * facts onto a draft entry, read-only.
+   *
+   * It reuses `previewPatchedDraft(id, {})` → `buildDraftVoucher`, the builder
+   * posting itself uses — never `generateDraftVoucher` (claims the settlement
+   * line and writes audit), never the pipeline and never the advisory plugin
+   * preview. The facts are read before and after so a concurrent edit/status
+   * change refuses the answer instead of returning a mixture.
+   */
+  async previewTaxProjection(expenseId: number): Promise<TaxPreviewProjection> {
+    const { draft, before } = await withTaxPreviewGuard(
+      expenseId,
+      () => this.taxPreviewSnapshot(expenseId),
+      () => this.previewPatchedDraft(expenseId, {}),
+    );
+    return buildTaxPreview({
+      type: 'expense',
+      id: expenseId,
+      before,
+      draft,
+    });
+  }
+
+  /** The facts a projection's answer depends on (see withTaxPreviewGuard). */
+  private async taxPreviewSnapshot(
+    expenseId: number,
+  ): Promise<TaxPreviewSnapshot> {
+    const row = await this.db
+      .selectFrom('expense')
+      .select([
+        'id',
+        'status',
+        'voucher_id',
+        'supplier_id',
+        'claimant_id',
+        'currency',
+        'gross_amount',
+        'tax_point_date',
+      ])
+      .where('id', '=', expenseId)
+      .executeTakeFirst();
+    if (!row) {
+      throw new NotFoundException(`Expense ${expenseId} not found`);
+    }
+    const draftFingerprint = await this.draftFactsFingerprint(expenseId);
+    // Use the SAME read-only resolver as projection. This also fences changes
+    // to automatic candidates, identity aliases and a previously claimed line;
+    // the posting fingerprint alone covers only an operator's selection.
+    const settlement = await this.resolveBankSettlementLink(row, null);
+    const factsFingerprint = JSON.stringify([draftFingerprint, settlement]);
+    const org = await this.db
+      .selectFrom('organization')
+      .select(['country', 'base_currency'])
+      .executeTakeFirst();
+    return {
+      status: row.status,
+      voucherId: row.voucher_id,
+      factsFingerprint,
+      orgCountry: org?.country ?? null,
+      orgBaseCurrency: org?.base_currency ?? null,
+      counterpartyId: row.supplier_id,
+    };
   }
 
   /**

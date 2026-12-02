@@ -10,14 +10,3 @@ export function absoluteDateFromIso(iso: string): string {
   const [y, m, d] = iso.split('-');
   return `${d}.${m}.${y}`;
 }
-
-/** Implied VAT percent from VAT-inclusive facts: vat / (gross − vat).
- *  Display-only ("16.32 € (22%)"); null when the division is meaningless. */
-export function vatRatePct(
-  grossCents: number,
-  vatCents: number,
-): number | null {
-  const net = grossCents - vatCents;
-  if (net <= 0 || vatCents < 0) return null;
-  return Math.round((vatCents / net) * 100);
-}

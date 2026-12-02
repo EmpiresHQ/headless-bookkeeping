@@ -23,10 +23,12 @@ export function DocThumbLightbox({
   id,
   className = 'h-12 w-9 rounded-md border border-line',
   fallback,
+  label = 'Open document preview',
 }: {
   id: number;
   className?: string;
   fallback?: ReactNode;
+  label?: string;
 }) {
   const [open, setOpen] = useState(false);
   const thumb = usePreviewObjectUrl(id);
@@ -75,7 +77,7 @@ export function DocThumbLightbox({
     <>
       <button
         type="button"
-        aria-label="Open document preview"
+        aria-label={label}
         className="relative z-10 block"
         onClick={() => setOpen(true)}
       >

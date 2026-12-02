@@ -264,6 +264,9 @@ describe('unsaved-changes guard on the production routes (#250)', () => {
     fireEvent.change(screen.getByLabelText('Gross (€)'), {
       target: { value: '123.45' },
     });
+    fireEvent.change(screen.getByLabelText('VAT (€)'), {
+      target: { value: '0.00' },
+    });
     fireEvent.change(screen.getByLabelText('Tax point date'), {
       target: { value: '2026-09-01' },
     });
@@ -286,6 +289,9 @@ describe('unsaved-changes guard on the production routes (#250)', () => {
     });
     fireEvent.change(screen.getByLabelText('Gross (€)'), {
       target: { value: '123.45' },
+    });
+    fireEvent.change(screen.getByLabelText('VAT (€)'), {
+      target: { value: '0.00' },
     });
     fireEvent.change(screen.getByLabelText('Tax point date'), {
       target: { value: '2026-09-01' },

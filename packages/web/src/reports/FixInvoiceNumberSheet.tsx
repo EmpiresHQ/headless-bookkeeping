@@ -81,8 +81,8 @@ export function FixInvoiceNumberSheet({
     >
       <PendingFieldset pending={busy} className="space-y-3 px-6">
         <p className="text-[13.5px] text-ink-2">
-          The INF annex itemises this purchase — the tax authority wants the
-          supplier's invoice number on it. Copy it from the source document.
+          Copy the supplier’s invoice number from the source document. Leave it
+          unchanged if the document has no invoice number.
         </p>
         <Field label="Supplier invoice number">
           <TextInput

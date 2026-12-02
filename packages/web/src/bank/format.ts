@@ -52,10 +52,3 @@ export function txTitle(tx: {
     'Bank transaction'
   );
 }
-
-/**
- * DEGRADATION (documented in the plan appendix): no endpoint exposes the
- * country plugin's VAT rate, so the create-from-line form prefigures VAT at
- * the Estonian standard rate. The field stays editable; "no receipt" forces 0.
- */
-export const STANDARD_VAT_RATE_PCT = 22;

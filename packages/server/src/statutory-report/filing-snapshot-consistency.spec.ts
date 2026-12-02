@@ -947,7 +947,7 @@ describe('Filing-state consistency (issue #200)', () => {
 
     const row = await db
       .selectFrom('statutory_filing_snapshot')
-      .select('id')
+      .select(['id', 'payload'])
       .executeTakeFirstOrThrow();
 
     await expect(
@@ -956,12 +956,22 @@ describe('Filing-state consistency (issue #200)', () => {
         .set({ payload: '{}' })
         .where('id', '=', row.id)
         .execute(),
-    ).rejects.toThrow('append-only');
+    ).rejects.toMatchObject({
+      message: expect.stringContaining('append-only'),
+    });
     await expect(
       db
         .deleteFrom('statutory_filing_snapshot')
         .where('id', '=', row.id)
         .execute(),
-    ).rejects.toThrow('append-only');
+    ).rejects.toMatchObject({
+      message: expect.stringContaining('append-only'),
+    });
+    const unchanged = await db
+      .selectFrom('statutory_filing_snapshot')
+      .select(['id', 'payload'])
+      .where('id', '=', row.id)
+      .executeTakeFirstOrThrow();
+    expect(unchanged).toEqual(row);
   });
 });

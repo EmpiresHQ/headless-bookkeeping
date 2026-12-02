@@ -202,3 +202,11 @@ describe('totalsByCurrency', () => {
     expect(formatTotals(t)).toBe('−1400.00\u00a0€ · −500.00\u00a0USD');
   });
 });
+
+describe('exact total presentation', () => {
+  it('does not present an unsafe integer aggregate as exact money', () => {
+    expect(
+      formatTotals([{ currency: 'EUR', cents: Number.MAX_SAFE_INTEGER + 1 }]),
+    ).toBe('Total exceeds exact range (EUR)');
+  });
+});

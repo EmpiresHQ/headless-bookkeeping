@@ -94,7 +94,7 @@ describe('EntitiesScreen', () => {
   it('role filter is a named radio group: arrows move the choice and keep ?q= (issue #288)', async () => {
     const router = mount('/settings/entities?q=a');
     await screen.findByText('Acme Oy');
-    const group = screen.getByRole('radiogroup', { name: 'Entity role' });
+    const group = screen.getByRole('radiogroup', { name: 'Filter by role' });
     const all = within(group).getByRole('radio', { name: 'All' });
     expect(all).toBeChecked();
     all.focus();
@@ -119,7 +119,7 @@ describe('EntitiesScreen', () => {
     const router = mount();
     await screen.findByText('Circle K Eesti AS');
     fireEvent.change(
-      screen.getByRole('searchbox', { name: 'Search entities' }),
+      screen.getByRole('searchbox', { name: 'Search counterparties' }),
       {
         target: { value: 'mari' },
       },
@@ -131,14 +131,16 @@ describe('EntitiesScreen', () => {
     expect(screen.queryByText('Acme Oy')).toBeNull();
     // The name is explicit, so it outlives the placeholder (#287).
     expect(
-      screen.getByRole('searchbox', { name: 'Search entities' }),
+      screen.getByRole('searchbox', { name: 'Search counterparties' }),
     ).toHaveValue('mari');
   });
 
   it('honest empty state on a fresh install points at creation', async () => {
     vi.mocked(getEntities).mockResolvedValue([]);
     mount();
-    expect(await screen.findByText('No entities yet')).toBeInTheDocument();
+    expect(
+      await screen.findByText('No counterparties yet'),
+    ).toBeInTheDocument();
     expect(
       screen.getByText(/Suppliers and customers are created automatically/),
     ).toBeInTheDocument();
@@ -253,7 +255,7 @@ describe('EntitiesScreen', () => {
     it('empty-state Add in Customers also starts as customer', async () => {
       mount('/settings/entities?seg=customers&q=zzz');
       expect(await screen.findByText('Nothing matches')).toBeInTheDocument();
-      fireEvent.click(screen.getByRole('button', { name: 'Add entity' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Add counterparty' }));
       expect(await screen.findByLabelText('Role')).toHaveValue('customer');
     });
 

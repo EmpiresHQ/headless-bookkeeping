@@ -216,7 +216,11 @@ const byCurrency = (a: string, b: string): number =>
  *  figures. */
 export const formatTotals = (totals: readonly CurrencyTotal[]): string =>
   totals
-    .map((t) => signedMoney(t.cents, t.currency).replace(' ', '\u00a0'))
+    .map((t) =>
+      Number.isSafeInteger(t.cents)
+        ? signedMoney(t.cents, t.currency).replace(' ', '\u00a0')
+        : `Total exceeds exact range (${t.currency})`,
+    )
     .join(' · ');
 
 export interface OrderedSection<T> {

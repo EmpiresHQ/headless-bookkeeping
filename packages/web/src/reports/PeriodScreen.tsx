@@ -20,6 +20,7 @@ import {
 } from '../queries/reports';
 import { useEntities, useReportingPeriods } from '../queries/shared';
 import { ScreenHeader } from '../shell/Headers';
+import { useScreenEntry } from '../lib/screenEntry';
 import { Button } from '../ui/Button';
 import { Chip } from '../ui/Chip';
 import { EmptyState, SkeletonRows } from '../ui/Feedback';
@@ -27,7 +28,11 @@ import { ListGroup, ListRow, KeyValue, GroupLabel } from '../ui/List';
 import { LoadError, RefetchError } from '../ui/LoadError';
 import { toastErr } from '../ui/toast';
 import { LockSheet } from './LockSheet';
-import { InfGapsSection, InPeriodSection, StragglersSection } from './sections';
+import {
+  InvoiceNumbersSection,
+  InPeriodSection,
+  StragglersSection,
+} from './sections';
 
 /** Info banner — live vs frozen is THE §7 marking decision. Focusable
  *  (tabIndex -1): the same-screen return target once closing the period
@@ -180,19 +185,22 @@ export function PeriodScreen() {
   const lock = useSheet();
   const statusRef = useRef<HTMLDivElement>(null);
   const oldest = oldestOpen(periodsQ.data ?? []);
+  // A new entry starts at the top with focus on the period's title once the
+  // list has settled (loading/error/empty included).
+  useScreenEntry(!periodsQ.isPending);
 
   if (periodsQ.isPending) {
     return (
-      <div className="mx-auto max-w-3xl pb-6">
-        <ScreenHeader title="Period" backTo="/reports" />
+      <div className="mx-auto max-w-4xl pb-8">
+        <ScreenHeader title="Period" heading="Period" backTo="/reports" />
         <SkeletonRows count={5} />
       </div>
     );
   }
   if (periodsQ.isError && periodsQ.data === undefined) {
     return (
-      <div className="mx-auto max-w-3xl pb-6">
-        <ScreenHeader title="Period" backTo="/reports" />
+      <div className="mx-auto max-w-4xl pb-8">
+        <ScreenHeader title="Period" heading="Period" backTo="/reports" />
         <LoadError
           message={
             periodsQ.error instanceof Error
@@ -206,8 +214,8 @@ export function PeriodScreen() {
   }
   if (period === undefined) {
     return (
-      <div className="mx-auto max-w-3xl pb-6">
-        <ScreenHeader title="Period" backTo="/reports" />
+      <div className="mx-auto max-w-4xl pb-8">
+        <ScreenHeader title="Period" heading="Period" backTo="/reports" />
         <EmptyState
           icon="🔍"
           title="This period does not exist"
@@ -218,9 +226,10 @@ export function PeriodScreen() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl pb-6">
+    <div className="mx-auto max-w-4xl pb-8">
       <ScreenHeader
         title={periodTitle(period.name)}
+        heading={`Period ${periodTitle(period.name)}`}
         backTo="/reports"
         trailing={
           <Chip tone={period.status === 'open' ? 'ok' : 'muted'}>
@@ -272,7 +281,7 @@ export function PeriodScreen() {
           </Button>
         </div>
       )}
-      <InfGapsSection period={period} />
+      <InvoiceNumbersSection period={period} />
       <StragglersSection period={period} />
       <InPeriodSection period={period} />
       <Downloads period={period} />

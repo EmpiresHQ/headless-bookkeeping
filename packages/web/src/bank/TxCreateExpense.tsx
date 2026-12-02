@@ -7,12 +7,7 @@ import {
   useSuppliers,
   type CreateFromLineResult,
 } from '../queries/bank';
-import {
-  amountError,
-  centsToEuroInput,
-  eurosToCents,
-  vatFromGross,
-} from '../lib/money';
+import { amountError, eurosToCents, currencyMark } from '../lib/money';
 import type { PendingOperation } from '../lib/pendingOperation';
 import { useUnsavedChanges } from '../lib/unsavedChanges';
 import { useSheet } from '../lib/useSheet';
@@ -36,7 +31,6 @@ import {
   useEntityPick,
 } from '../ui/Lookup';
 import { toastErr } from '../ui/toast';
-import { STANDARD_VAT_RATE_PCT } from './format';
 import { useBankExpense } from './bankExpense';
 import { SupplierSheet } from './SupplierSheet';
 
@@ -45,14 +39,7 @@ function fmtDate(iso: string): string {
   return `${d}.${m}.${y}`;
 }
 
-/**
- * States A/B — the core inversion: the expense is created FROM the line.
- * Everything the line knows is a prefilled fact (amount, date); VAT is
- * prefigured at the standard rate (editable — no rate endpoint exists);
- * document policy: "receipt later" keeps VAT, "no receipt" → the line is the
- * source record and VAT is 0 (non-deductible without an invoice — the form
- * knows this rule, §6★).
- */
+/** Create an expense from recorded bank facts; document VAT is explicit. */
 export function TxCreateExpense({
   statementId,
   tx,
@@ -79,10 +66,7 @@ export function TxCreateExpense({
   const supplierPick = useEntityPick(suppliersQ);
   const supplier = supplierPick.entity;
   const picker = useSheet();
-  const [docPolicy, setDocPolicy] = useState<'later' | 'none'>('later');
-  const [vatInput, setVatInput] = useState(() =>
-    centsToEuroInput(vatFromGross(absCents, STANDARD_VAT_RATE_PCT)),
-  );
+  const [vatInput, setVatInput] = useState('');
   const busy = op.pending;
   // The chain's confirmed progress, finished result, receipt and refresh
   // live in the module (ADR-0040); its state keeps this form's lifetime.
@@ -97,11 +81,10 @@ export function TxCreateExpense({
     landed?.expenseId == null && landed?.createOperation != null;
   const saved = landed !== null && landed.expenseId !== null;
   const locked = saved || createUnconfirmed;
-  // VAT is seeded from the line amount once (frozen with the rest).
+  // Document VAT is entered explicitly and freezes with the operation.
   const values = {
     category,
     supplierId: supplier?.id ?? null,
-    docPolicy,
     vatInput,
   };
   const [baseline] = useState(values);
@@ -112,7 +95,7 @@ export function TxCreateExpense({
     active: !locked,
   });
 
-  const vatCents = docPolicy === 'none' ? 0 : eurosToCents(vatInput);
+  const vatCents = eurosToCents(vatInput);
   // Issue #260: a loading/failed list is not an empty one — the category
   // must be one the list offers, and "no supplier" is an answer only against
   // a usable supplier list. Once the expense exists (locked) its facts are
@@ -142,7 +125,7 @@ export function TxCreateExpense({
   const fieldValues = {
     supplier: supplier?.id ?? null,
     category,
-    vat: docPolicy === 'none' ? '0.00' : vatInput,
+    vat: vatInput,
   };
   const v = useFormErrors({
     off: locked,
@@ -151,18 +134,20 @@ export function TxCreateExpense({
       supplier: null,
       category: category === '' ? 'Choose a category' : null,
       vat:
-        docPolicy === 'none'
-          ? null
-          : (amountError(vatInput, {
-              blank: 'Enter the VAT — 0.00 if there is none',
-              sign: 'nonNegative',
-              what: 'VAT',
-            }) ??
-            (vatCents !== null && vatCents > absCents
-              ? `VAT cannot exceed the line amount (${fmtCents(absCents)})`
-              : null)),
+        amountError(vatInput, {
+          blank: 'Enter the VAT — 0.00 if there is none',
+          sign: 'nonNegative',
+          what: 'VAT',
+        }) ??
+        (vatCents !== null && vatCents > absCents
+          ? `VAT cannot exceed the line amount (${fmtCents(absCents)})`
+          : null),
     },
-    labels: { supplier: 'Supplier', category: 'Category', vat: 'VAT (EUR)' },
+    labels: {
+      supplier: 'Supplier',
+      category: 'Category',
+      vat: `VAT (${tx.currency})`,
+    },
     // Mapped only when the create stage itself was refused (see onError).
     serverFields: {
       supplier_id: 'supplier',
@@ -172,14 +157,16 @@ export function TxCreateExpense({
   });
 
   const onSubmit = () => {
-    if (blocker !== null || !v.attempt() || vatCents === null) return;
+    if (blocker !== null || !v.attempt() || (!locked && vatCents === null))
+      return;
     const sent = fieldValues;
     const input = {
       statementId,
       bankTransactionId: tx.id,
       category,
       grossCents: absCents,
-      vatCents,
+      // A locked chain consumes its captured operation or existing expense.
+      vatCents: vatCents ?? 0,
       currency: tx.currency,
       taxPointDate: tx.transaction_date,
       supplierId: supplier?.id ?? null,
@@ -320,20 +307,14 @@ export function TxCreateExpense({
           </div>
           <div className="border-b border-line px-3.5 py-2.5">
             <Field
-              label="VAT (EUR)"
-              required={docPolicy !== 'none'}
+              label={`VAT (${tx.currency})`}
+              required
               error={v.error('vat')}
-              hint={
-                docPolicy === 'none'
-                  ? 'No receipt → input VAT is not deductible'
-                  : `auto ${STANDARD_VAT_RATE_PCT}% — edit if the receipt says otherwise`
-              }
             >
               <TextInput
                 {...v.bind('vat')}
                 inputMode="decimal"
-                value={docPolicy === 'none' ? '0.00' : vatInput}
-                disabled={docPolicy === 'none'}
+                value={vatInput}
                 onChange={(e) => setVatInput(e.target.value)}
               />
             </Field>
@@ -344,60 +325,11 @@ export function TxCreateExpense({
           />
         </div>
 
-        <GroupLabel>Document</GroupLabel>
-        <div className="mx-3.5 mb-3 overflow-hidden rounded-2xl bg-surface">
-          {[
-            {
-              value: 'later' as const,
-              icon: '📎',
-              iconBg: 'bg-warn-bg',
-              title: 'Receipt coming later',
-              sub: 'Attach it in Books when it arrives',
-            },
-            {
-              value: 'none' as const,
-              icon: '🚫',
-              iconBg: 'bg-line',
-              title: 'No receipt',
-              sub: 'The line is the source · VAT 0, not deductible',
-            },
-          ].map((opt) => {
-            const on = docPolicy === opt.value;
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                onClick={() => setDocPolicy(opt.value)}
-                className="flex w-full items-center gap-3 border-b border-line px-3.5 py-3 text-left last:border-b-0"
-              >
-                <span
-                  aria-hidden
-                  className={`flex h-[34px] w-[34px] flex-none items-center justify-center rounded-[10px] text-[15px] ${opt.iconBg}`}
-                >
-                  {opt.icon}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[14px] font-semibold">
-                    {opt.title}
-                  </div>
-                  <div className="truncate text-[12px] text-ink-2">
-                    {opt.sub}
-                  </div>
-                </div>
-                <span
-                  aria-hidden
-                  className={`h-[22px] w-[22px] flex-none rounded-full border-2 ${
-                    on
-                      ? 'border-accent bg-[radial-gradient(circle,theme(colors.accent.DEFAULT)_42%,transparent_48%)]'
-                      : 'border-chevron'
-                  }`}
-                />
-              </button>
-            );
-          })}
-        </div>
+        <p className="mx-3.5 mb-3 text-sm text-ink-2">
+          No source document is attached yet. Attach the receipt to the expense;
+          enter the VAT recorded on it, including zero. Tax treatment is checked
+          before posting.
+        </p>
       </fieldset>
       {landed?.stagedMatchIds == null && (
         <ActionBar>
@@ -410,7 +342,7 @@ export function TxCreateExpense({
           >
             {saved
               ? `Finish · expense #${landed?.expenseId}`
-              : `Create & match · ${fmtCents(tx.amount)} €`}
+              : `Create & match · ${fmtCents(tx.amount)} ${currencyMark(tx.currency)}`}
           </Button>
           <BlockedReason reason={blocker} />
         </ActionBar>

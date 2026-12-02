@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../api')>()),
   listBankStatements: vi.fn(),
+  getOrganization: vi.fn(),
   listBankTransactions: vi.fn(),
   getReconciliationStatus: vi.fn(),
   getStatementMatches: vi.fn(),
@@ -164,6 +165,22 @@ class SilentResizeObserver {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(api.getOrganization).mockResolvedValue({
+    id: 1,
+    country: 'EE',
+    base_currency: 'EUR',
+    effective_base_currency: 'EUR',
+    vat_registered: true,
+    vat_registration_kind: 'ordinary',
+    input_vat_entitlement: 'full',
+    input_vat_deduction_permille: null,
+    org_type: 'company',
+    created_at: 0,
+    name: null,
+    registry_code: null,
+    vat_registration_number: null,
+    iban: null,
+  });
   resetListPositions();
   setToken('token-a');
   mockData();
@@ -195,7 +212,7 @@ afterEach(() => {
 describe('StatementScreen list return (issue #355)', () => {
   it('header Back lands on the SECOND proposal control opened, focused — not the first, the checkbox or the line', async () => {
     mountAt('/bank/statements/3');
-    await screen.findByText('AI proposals');
+    await screen.findByText('Suggested matches');
     await open(nav('Expense #72'));
     expect(window.location.pathname).toBe('/bank/statements/3/tx/930');
     await headerBack();
@@ -209,7 +226,7 @@ describe('StatementScreen list return (issue #355)', () => {
 
   it('browser Back lands on a staged control, never its Confirm', async () => {
     mountAt('/bank/statements/3');
-    await screen.findByText('AI proposals');
+    await screen.findByText('Suggested matches');
     await open(nav('Expense #70'), 250);
     await act(async () => {
       window.history.back();
@@ -237,7 +254,7 @@ describe('StatementScreen list return (issue #355)', () => {
 
   it('Back → Forward → Back returns to the second proposal again', async () => {
     mountAt('/bank/statements/3');
-    await screen.findByText('AI proposals');
+    await screen.findByText('Suggested matches');
     await open(nav('Expense #72'));
     await headerBack();
     await act(async () => {
@@ -253,7 +270,7 @@ describe('StatementScreen list return (issue #355)', () => {
 
   it('a refetch swapping the opened proposal hands focus to its line, then back — no resize fired', async () => {
     mountAt('/bank/statements/3');
-    await screen.findByText('AI proposals');
+    await screen.findByText('Suggested matches');
     await open(nav('Expense #72'));
     // Meanwhile #72 was replaced by #73: the same number of rows, the same
     // height — no ResizeObserver callback is fired anywhere in this test.
@@ -283,11 +300,11 @@ describe('StatementScreen list return (issue #355)', () => {
   it('a failed proposals read still returns (settled); its Retry re-anchors the exact control', async () => {
     vi.mocked(api.proposeMatches).mockRejectedValue(new Error('down'));
     mountAt('/bank/statements/3');
-    await screen.findByText("Couldn't load AI proposals");
-    // Line 930 sits under "Decide yourself" while proposals are missing.
+    await screen.findByText("Couldn't load suggested matches");
+    // Line 930 sits under "Needs reconciliation" while proposals are missing.
     await open(nav('Bank line 930'));
     await headerBack();
-    await screen.findByText("Couldn't load AI proposals");
+    await screen.findByText("Couldn't load suggested matches");
     const line = nav('Bank line 930');
     expect(line.getBoundingClientRect().top).toBe(300);
     expect(document.activeElement).toBe(line);
@@ -303,7 +320,7 @@ describe('StatementScreen list return (issue #355)', () => {
         );
       fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     });
-    await screen.findByText('AI proposals');
+    await screen.findByText('Suggested matches');
     await settle();
     const back = nav('Bank line 930');
     expect(back.textContent).toContain('Expense #71');
@@ -313,7 +330,7 @@ describe('StatementScreen list return (issue #355)', () => {
 
   it('a new entry for the same statement (PUSH) does not inherit the position', async () => {
     mountAt('/bank/statements/3');
-    await screen.findByText('AI proposals');
+    await screen.findByText('Suggested matches');
     await open(nav('Expense #72'));
     await act(async () => {
       await router.navigate('/bank/statements/3');
@@ -326,7 +343,7 @@ describe('StatementScreen list return (issue #355)', () => {
 
   it('another session never restores this one’s position', async () => {
     mountAt('/bank/statements/3');
-    await screen.findByText('AI proposals');
+    await screen.findByText('Suggested matches');
     await open(nav('Expense #72'));
     setToken('token-b');
     await headerBack();

@@ -363,7 +363,7 @@ export function UploadDocumentSheet({
                     ? // Absence is only claimed from a FRESH list (#260).
                       lookupState(entitiesQ) === 'stale'
                       ? 'The list loaded earlier had no employee or director, and it could not be refreshed — retry it before relying on company paid'
-                      : 'No employee or director is on file, so only company paid can be chosen — add one under Settings → Entities to record an out-of-pocket payment'
+                      : 'No employee or director is on file, so only company paid can be chosen — add one under Settings → Counterparties to record an out-of-pocket payment'
                     : 'Only when an employee or director paid out of pocket — the expense is then held for approval'
               }
             >

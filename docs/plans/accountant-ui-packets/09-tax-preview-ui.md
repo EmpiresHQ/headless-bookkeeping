@@ -1,0 +1,13 @@
+# Packet 09b — real projected and posted entries in the document workspace
+
+After backend09a accepted. Work only implementation worktree. Add a reusable Entries section to ExpenseScreen/InvoiceScreen using shared DocumentWorkspace slot. For draft/pending use explicit Preview entries action calling safe tax-preview endpoint on SAVED facts. State that unsaved form edits must be saved first; no computation on every keystroke. A projection is not a Voucher, not a reservation or approval; never show a posted number or unconditional ready-to-post flag. Edit/save invalidates the shown projection immediately (including same ID), no stale result displayed as current; changing business identity or session cancels/ignores old results.
+
+For posted/reversed documents read their actual voucher_id from real API and GET `/api/vouchers/:id`, resolve account IDs using `/api/accounts`, render immutable lines. Keep correction and original voucher identities distinct; never recalculate posted history through today's plugin. Null/missing ledger data is explicit and retryable, not an empty balanced voucher. VAT/account code labels and links consume authoritative directory data; historical unknown metadata displays stable raw code honestly.
+
+Show table account, debit/credit amounts with clear currency/base basis, VAT code, and actual backend tax/deduction/FX provenance where returned. Do not mix document/base money or silently drop identity-rate legs. Small phone layout, exact values, wraps and source preview still works. No manual account/code edit that bypasses business-object pipeline. Readonly references may link account detail, and preserve draft facts editing.
+
+Typed VAT/FX errors must expose server missing facts/how_to_resolve/retryable. Current HttpError only keeps message and validation; if extending it, add an optional structured problem field without changing existing auth/session fencing, validation handling or message contract, and test that old callers stay compatible. Do not bypass apiFetch with raw authenticated fetch. Retain normal errors for infrastructure failure.
+
+Remove remaining inferred VAT-rate presentation in TriageDocumentContext/ApprovalScreen (recorded amount + currency only, no browser tax percentage) so UI never asserts inference as backend tax decision. Existing input validation of coherent amounts is not tax-rule calculation and stays.
+
+Focused tests include stale preview after saved edit, no request before explicit action, missing-fact error display, posted read only (never preview/post mutation), identity switch and currency display. Build/lint, stop for review. No commit/push.

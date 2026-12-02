@@ -1,3 +1,4 @@
+import type { Entity } from '../api';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   act,
@@ -11,7 +12,11 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { sharedKeys } from '../queries/keys';
 import { AppToaster } from '../ui/toast';
-import { InfGapsSection, InPeriodSection, StragglersSection } from './sections';
+import {
+  InvoiceNumbersSection,
+  InPeriodSection,
+  StragglersSection,
+} from './sections';
 
 vi.mock('../api', async (io) => ({
   ...(await io<typeof import('../api')>()),
@@ -97,7 +102,7 @@ const INVOICES = [
   },
 ];
 
-const ENTITIES = [
+const ENTITIES: Entity[] = [
   {
     id: 3,
     role: 'supplier',
@@ -137,24 +142,24 @@ function mount(ui: ReactElement) {
   );
 }
 
-describe('InfGapsSection', () => {
+describe('InvoiceNumbersSection', () => {
   it('lists only real gap candidates with supplier titles, and fixes in place', async () => {
     vi.mocked(setExpenseDocumentMetadata).mockResolvedValue({
       id: 1,
       supplier_invoice_number: 'A-183',
     } as never);
-    mount(<InfGapsSection period={PERIOD} />);
-    // Expense 1: supplier net ≥ 1000 € and no number → the ONE gap row.
+    mount(<InvoiceNumbersSection period={PERIOD} />);
+    // Only the posted expense without an invoice number needs review.
     expect(
-      await screen.findByText('INF annex — invoice numbers to add'),
+      await screen.findByText('Supplier invoice numbers to add'),
     ).toBeInTheDocument();
     const gapRow = screen.getByRole('button', { name: /AS Merko Ehitus/ });
     expect(screen.queryAllByRole('button', { name: /AS Merko/ })).toHaveLength(
       1,
     );
-    // The honest approximation note is visible:
+    // This is document completeness, not a tax eligibility claim:
     expect(
-      screen.getByText(/suppliers with over 1000\.00 € of purchases/i),
+      screen.getByText(/This list checks document completeness/i),
     ).toBeInTheDocument();
     fireEvent.click(gapRow);
     const input = await screen.findByLabelText('Supplier invoice number');
@@ -170,12 +175,12 @@ describe('InfGapsSection', () => {
 
   it('locked period: gaps are read-only with an explanation, no sheet', async () => {
     mount(
-      <InfGapsSection
+      <InvoiceNumbersSection
         period={{ ...PERIOD, status: 'locked', filed_at: 1751500800 }}
       />,
     );
     expect(
-      await screen.findByText('INF annex — invoice numbers to add'),
+      await screen.findByText('Supplier invoice numbers to add'),
     ).toBeInTheDocument();
     expect(
       screen.getByText(/period is locked — numbers can no longer be edited/i),
@@ -195,21 +200,21 @@ describe('InfGapsSection', () => {
       <QueryClientProvider client={qc}>
         <UnsavedChangesProvider onUnauthorized={() => undefined}>
           <MemoryRouter>
-            <InfGapsSection period={PERIOD} />
+            <InvoiceNumbersSection period={PERIOD} />
           </MemoryRouter>
         </UnsavedChangesProvider>
       </QueryClientProvider>,
     );
     expect(
       await screen.findByText(
-        'INF annex — no supplier invoice numbers missing in this period.',
+        'No supplier invoice numbers missing from the recorded purchases in this period.',
       ),
     ).toBeInTheDocument();
     expect(container.textContent).not.toContain('invoice numbers to add');
   });
 
   it('Fix-invoice-number sheet resets across open/close/reopen', async () => {
-    mount(<InfGapsSection period={PERIOD} />);
+    mount(<InvoiceNumbersSection period={PERIOD} />);
     fireEvent.click(
       await screen.findByRole('button', { name: /AS Merko Ehitus/ }),
     );
@@ -240,7 +245,7 @@ describe('InfGapsSection', () => {
         <UnsavedChangesProvider onUnauthorized={() => undefined}>
           <MemoryRouter>
             <AppToaster />
-            <InfGapsSection period={PERIOD} />
+            <InvoiceNumbersSection period={PERIOD} />
           </MemoryRouter>
         </UnsavedChangesProvider>
       </QueryClientProvider>,
@@ -262,9 +267,7 @@ describe('InfGapsSection', () => {
     });
 
     await waitFor(() =>
-      expect(
-        screen.queryByText('INF annex — invoice numbers to add'),
-      ).toBeNull(),
+      expect(screen.queryByText('Supplier invoice numbers to add')).toBeNull(),
     );
     // The sheet itself must still be mounted and open — nobody asked it to
     // close, so it must not have been unmounted alongside the gap group.
@@ -320,6 +323,36 @@ describe('StragglersSection', () => {
 });
 
 describe('InPeriodSection', () => {
+  it('keeps currencies separate, uses effective amounts and excludes cancelled purchases', async () => {
+    vi.mocked(getExpenses).mockResolvedValue([
+      { ...EXPENSES[0], gross_amount: 12400, effective_gross_amount: 6200 },
+      { ...EXPENSES[1], currency: 'USD', gross_amount: 5000 },
+      { ...EXPENSES[0], id: 99, cancelled: true, gross_amount: 99900 },
+    ]);
+    vi.mocked(getInvoices).mockResolvedValue([
+      { ...INVOICES[0], currency: 'GBP', gross_amount: 8000 },
+    ]);
+    vi.mocked(getEntities).mockResolvedValue(ENTITIES);
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <InPeriodSection period={PERIOD} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(
+      await screen.findByText('−62.00 € · −50.00 USD · 2'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('+80.00 GBP · 1')).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: /AS Merko Ehitus.*50.00 USD/ }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/999.00/)).toBeNull();
+  });
+
   it('purchases + sales groups with totals; every row is a Books navigation', async () => {
     mount(<InPeriodSection period={PERIOD} />);
     expect(
@@ -384,7 +417,7 @@ function mountWith(
     <QueryClientProvider client={qc}>
       <UnsavedChangesProvider onUnauthorized={() => undefined}>
         <MemoryRouter>
-          <InfGapsSection period={PERIOD} />
+          <InvoiceNumbersSection period={PERIOD} />
           {ui}
         </MemoryRouter>
       </UnsavedChangesProvider>
@@ -409,7 +442,9 @@ describe('check status (issue #255)', () => {
       await screen.findByText("Couldn't check undecided items — 503 warnings"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Couldn't check INF invoice numbers — 503 expenses"),
+      screen.getByText(
+        "Couldn't check supplier invoice numbers — 503 expenses",
+      ),
     ).toBeInTheDocument();
     expect(
       screen.getByText(
@@ -438,7 +473,7 @@ describe('check status (issue #255)', () => {
       await screen.findByText('Purchases in this period'),
     ).toBeInTheDocument();
     expect(
-      screen.getByText('INF annex — invoice numbers to add'),
+      screen.getByText('Supplier invoice numbers to add'),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Couldn't check/)).toBeNull();
   });
@@ -458,7 +493,7 @@ describe('check status (issue #255)', () => {
       await screen.findByText('Checking undecided items…'),
     ).toBeInTheDocument();
     expect(
-      screen.getByText('Checking INF invoice numbers…'),
+      screen.getByText('Checking supplier invoice numbers…'),
     ).toBeInTheDocument();
     expect(
       screen.getByText('Checking documents dated in this period…'),
@@ -486,7 +521,7 @@ describe('check status (issue #255)', () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        'INF annex — no supplier invoice numbers missing in this period.',
+        'No supplier invoice numbers missing from the recorded purchases in this period.',
       ),
     ).toBeInTheDocument();
   });
@@ -514,7 +549,9 @@ describe('check status (issue #255)', () => {
       await screen.findByText(/Couldn't refresh undecided items — 503/),
     ).toBeInTheDocument();
     expect(
-      await screen.findByText(/Couldn't refresh INF invoice numbers — 503/),
+      await screen.findByText(
+        /Couldn't refresh supplier invoice numbers — 503/,
+      ),
     ).toBeInTheDocument();
     expect(
       await screen.findByText(
@@ -527,7 +564,9 @@ describe('check status (issue #255)', () => {
       ),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/none missing in the last loaded result; not confirmed/),
+      screen.getByText(
+        /No missing supplier invoice numbers in the last loaded result; not confirmed/,
+      ),
     ).toBeInTheDocument();
     expect(
       screen.getByText(

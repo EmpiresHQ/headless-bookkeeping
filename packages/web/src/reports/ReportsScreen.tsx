@@ -26,29 +26,75 @@ import { NewPeriodSheet } from './NewPeriodSheet';
 const dateRange = (p: Pick<ReportingPeriod, 'start_date' | 'end_date'>) =>
   `${absoluteDateFromIso(p.start_date)} – ${absoluteDateFromIso(p.end_date)}`;
 
-/** Hero for the CURRENT open period: identity + a live net-VAT line from the
- *  derived declaration (Reality #5). The whole card navigates to the detail. */
-function CurrentPeriodHero({ period }: { period: ReportingPeriod }) {
+/**
+ * The CURRENT open period — the next action, not a solid-color billboard.
+ *
+ * The declaration line states exactly what is known: a loaded declaration's
+ * live figure, a still-loading read, a cached figure that could not be
+ * refreshed (never called "so far" as if it were live), or an unavailable
+ * read with its own Retry. The link holds no button: Retry stays outside it.
+ */
+function CurrentPeriodCard({ period }: { period: ReportingPeriod }) {
   const kmdQ = useKmd(period.id);
   const net = kmdQ.data?.net_vat_due;
+  const state: 'ready' | 'loading' | 'stale' | 'unavailable' =
+    net === undefined
+      ? kmdQ.isError
+        ? 'unavailable'
+        : 'loading'
+      : kmdQ.isError
+        ? 'stale'
+        : 'ready';
   return (
-    <Link
-      to={`/reports/periods/${period.id}`}
-      className="mx-3.5 mb-3.5 block rounded-2xl bg-accent-deep p-4 text-white"
-    >
-      <div className="flex items-center justify-between gap-3">
-        <span className="truncate text-[19px] font-extrabold">
-          {periodTitle(period.name)}
-        </span>
-        <Chip tone="ok">open</Chip>
-      </div>
-      <p className="mt-0.5 text-[12.5px] text-white/70">{dateRange(period)}</p>
-      <p className="mt-2 whitespace-nowrap text-[14px] font-bold tabular-nums">
-        {net === undefined
-          ? 'Live declaration ›'
-          : `${netVatLabel(net)} so far · ${fmtCents(Math.abs(net))} €`}
+    <section className="px-4 pb-3 sm:px-5">
+      <p className="mb-1.5 px-1 text-[11px] font-semibold uppercase tracking-wide text-ink-2">
+        Current period
       </p>
-    </Link>
+      <div className="rounded-lg border border-line bg-surface">
+        <Link
+          to={`/reports/periods/${period.id}`}
+          className="block p-4 hover:bg-fill/60"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="min-w-0 text-[17px] font-semibold [overflow-wrap:anywhere]">
+              {periodTitle(period.name)}
+            </span>
+            <Chip tone="ok">open</Chip>
+          </div>
+          <p className="mt-0.5 text-[12.5px] text-ink-2">{dateRange(period)}</p>
+          <p
+            aria-busy={state === 'loading' || undefined}
+            className={`mt-2 text-[13.5px] font-semibold tabular-nums [overflow-wrap:anywhere] ${
+              state === 'unavailable' ? 'text-err' : 'text-accent'
+            }`}
+          >
+            {state === 'ready' &&
+              `${netVatLabel(net as number)} so far · ${fmtCents(Math.abs(net as number))} €`}
+            {state === 'loading' && 'Loading the declaration…'}
+            {state === 'stale' &&
+              `${netVatLabel(net as number)} · ${fmtCents(Math.abs(net as number))} € (last loaded — not refreshed)`}
+            {state === 'unavailable' &&
+              'The live declaration could not be loaded.'}
+          </p>
+        </Link>
+        {(state === 'stale' || state === 'unavailable') && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-1.5">
+            <span className="text-[11.5px] text-ink-2">
+              {state === 'stale'
+                ? 'The figure above is from the last successful read.'
+                : 'Open the period to review its documents, or retry.'}
+            </span>
+            <button
+              type="button"
+              onClick={() => void kmdQ.refetch()}
+              className="inline-flex min-h-11 items-center px-1 text-[12.5px] font-semibold text-accent"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -94,12 +140,12 @@ export function ReportsScreen() {
   };
 
   return (
-    <div className="mx-auto max-w-3xl pb-6">
+    <div className="mx-auto max-w-4xl pb-8">
       <LargeTitleHeader
         title="Reports"
         trailing={
           <Button variant="secondary" onClick={() => newPeriod.open()}>
-            ＋ New period
+            + New period
           </Button>
         }
       />
@@ -124,7 +170,7 @@ export function ReportsScreen() {
           }
         />
       )}
-      {current != null && <CurrentPeriodHero period={current} />}
+      {current != null && <CurrentPeriodCard period={current} />}
       {[...byYear.entries()].map(([year, ps]) => (
         <ListGroup
           key={year}

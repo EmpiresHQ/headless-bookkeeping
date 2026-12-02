@@ -18,6 +18,16 @@ import { lazyScreen } from './ScreenFailure';
 const InboxScreen = lazyScreen(() =>
   import('../inbox/InboxScreen').then((m) => ({ default: m.InboxScreen })),
 );
+const OverviewScreen = lazyScreen(() =>
+  import('../overview/OverviewScreen').then((m) => ({
+    default: m.OverviewScreen,
+  })),
+);
+const DocumentsScreen = lazyScreen(() =>
+  import('../documents/DocumentsScreen').then((m) => ({
+    default: m.DocumentsScreen,
+  })),
+);
 const TriageDocScreen = lazyScreen(() =>
   import('../inbox/TriageDocScreen').then((m) => ({
     default: m.TriageDocScreen,
@@ -91,6 +101,21 @@ const SettingsScreen = lazyScreen(() =>
     default: m.SettingsScreen,
   })),
 );
+const AccountsScreen = lazyScreen(() =>
+  import('../settings/AccountsScreen').then((m) => ({
+    default: m.AccountsScreen,
+  })),
+);
+const AccountScreen = lazyScreen(() =>
+  import('../settings/AccountScreen').then((m) => ({
+    default: m.AccountScreen,
+  })),
+);
+const VatCodesScreen = lazyScreen(() =>
+  import('../settings/VatCodesScreen').then((m) => ({
+    default: m.VatCodesScreen,
+  })),
+);
 const OrganizationScreen = lazyScreen(() =>
   import('../settings/OrganizationScreen').then((m) => ({
     default: m.OrganizationScreen,
@@ -138,7 +163,6 @@ const LEGACY_REDIRECTS: Record<string, string> = {
   '/enroll': '/settings/enroll',
   '/expenses': '/books?seg=expenses',
   '/invoices': '/books?seg=invoices',
-  '/documents': '/books?seg=documents',
   '/credit-notes': '/books?seg=credit-notes',
   '/intake': '/inbox?seg=triage',
   '/approvals': '/inbox?seg=approvals',
@@ -166,7 +190,7 @@ function RootRedirect() {
   const to =
     params.has('mailbox') || params.has('mailbox_error')
       ? `/settings/mailbox${location.search}`
-      : '/inbox';
+      : '/overview';
   return <Navigate to={to} replace />;
 }
 
@@ -177,6 +201,10 @@ export function buildRoutes(): RouteObject[] {
       children: [
         { path: '/', element: <RootRedirect /> },
         { path: '/inbox', element: <InboxScreen /> },
+        { path: '/overview', element: <OverviewScreen /> },
+        // The unified register replaces the old /documents redirect; the
+        // source archive stays at /books?seg=documents.
+        { path: '/documents', element: <DocumentsScreen /> },
         { path: '/inbox/doc/:id', element: <TriageDocScreen /> },
         { path: '/inbox/approval/:id', element: <ApprovalScreen /> },
         { path: '/books', element: <BooksScreen /> },
@@ -207,6 +235,11 @@ export function buildRoutes(): RouteObject[] {
         { path: '/settings/organization', element: <OrganizationScreen /> },
         { path: '/settings/entities', element: <EntitiesScreen /> },
         { path: '/settings/entities/:id', element: <EntityScreen /> },
+        // Read-only reference directories (packet 07). Static ':code' after
+        // the exact route is route-ranking, not order-dependent.
+        { path: '/settings/accounts', element: <AccountsScreen /> },
+        { path: '/settings/accounts/:code', element: <AccountScreen /> },
+        { path: '/settings/vat-codes', element: <VatCodesScreen /> },
         { path: '/settings/categories', element: <CategoriesScreen /> },
         { path: '/settings/enroll', element: <EnrollScreen /> },
         { path: '/settings/mailbox', element: <MailboxScreen /> },
