@@ -10,7 +10,11 @@
 # rasterizer/HEIC integration tests shell out to them) AND at production runtime
 # (the vision OCR path, ADR-0032).
 FROM node:24-alpine AS base
-RUN apk add --no-cache poppler-utils libheif-tools
+# Standard PDF fonts are often not embedded. Without substitutes Poppler exits
+# successfully but silently omits text, leaving only logos and table borders.
+RUN apk add --no-cache poppler-utils libheif-tools font-liberation
+COPY packages/server/scripts/check-pdf-rendering.cjs /tmp/check-pdf-rendering.cjs
+RUN node /tmp/check-pdf-rendering.cjs && rm /tmp/check-pdf-rendering.cjs
 WORKDIR /app
 
 # Workspace-aware manifest copy before any install — shared by both installs.

@@ -1125,6 +1125,101 @@ describe('DocumentsService (unit)', () => {
       storageService = new DocumentStorageService(storageRoot);
     });
 
+    it.each(['thumb', 'lg'] as const)(
+      'replaces a legacy PDF %s cache once, without re-running document analysis',
+      async (variant) => {
+        const original = Buffer.from('original PDF');
+        const { document: doc } = await service.upload({
+          buffer: original,
+          filename: 'invoice.pdf',
+          mimeType: 'application/pdf',
+          channel: 'upload',
+          sourceIdentifier: null,
+        });
+        const suffix = variant === 'lg' ? '@lg' : '';
+        const legacyName = `previews/${doc.hash}${suffix}.png`;
+        const currentName = `previews/${doc.hash}@pdf-v2${suffix}.png`;
+        const legacyPath = await storageService.saveFile(
+          doc.id,
+          legacyName,
+          Buffer.from('missing text'),
+        );
+        if (variant === 'thumb') {
+          await db
+            .updateTable('document')
+            .set({ preview_path: legacyPath })
+            .where('id', '=', doc.id)
+            .execute();
+        }
+        renderMock.mockClear();
+        renderMock.mockImplementationOnce(async () =>
+          storageService.saveFile(
+            doc.id,
+            currentName,
+            Buffer.from('visible text'),
+          ),
+        );
+
+        expect((await service.getPreview(doc.id, variant)).buffer).toEqual(
+          Buffer.from('visible text'),
+        );
+        expect(renderMock).toHaveBeenCalledWith(
+          expect.objectContaining({ id: doc.id }),
+          original,
+          variant,
+        );
+        expect((await service.getPreview(doc.id, variant)).buffer).toEqual(
+          Buffer.from('visible text'),
+        );
+        expect(renderMock).toHaveBeenCalledTimes(1);
+        const after = await service.getById(doc.id);
+        expect(after.status).toBe(doc.status);
+        expect(after.preview_path).toBe(
+          variant === 'thumb' ? `${doc.id}/${currentName}` : null,
+        );
+      },
+    );
+
+    it('keeps serving a legacy PDF thumbnail when its replacement cannot be rendered', async () => {
+      const { document: doc } = await service.upload({
+        buffer: Buffer.from('original PDF'),
+        filename: 'invoice.pdf',
+        mimeType: 'application/pdf',
+        channel: 'upload',
+        sourceIdentifier: null,
+      });
+      const legacyPath = await storageService.saveFile(
+        doc.id,
+        `previews/${doc.hash}.png`,
+        Buffer.from('legacy thumbnail'),
+      );
+      await db
+        .updateTable('document')
+        .set({ preview_path: legacyPath })
+        .where('id', '=', doc.id)
+        .execute();
+      renderMock.mockClear();
+      renderMock.mockResolvedValueOnce(null);
+
+      expect((await service.getPreview(doc.id)).buffer).toEqual(
+        Buffer.from('legacy thumbnail'),
+      );
+      expect(renderMock).toHaveBeenCalledTimes(1);
+      // The stale path stays, so a later request retries the render.
+      expect((await service.getById(doc.id)).preview_path).toBe(legacyPath);
+
+      renderMock.mockImplementationOnce(async () =>
+        storageService.saveFile(
+          doc.id,
+          `previews/${doc.hash}@pdf-v2.png`,
+          Buffer.from('visible text'),
+        ),
+      );
+      expect((await service.getPreview(doc.id)).buffer).toEqual(
+        Buffer.from('visible text'),
+      );
+    });
+
     it('(a) streams stored bytes without calling renderer when preview_path is set', async () => {
       const rawBuffer = Buffer.from('fake png bytes');
       const { document: doc } = await service.upload({
@@ -1138,12 +1233,12 @@ describe('DocumentsService (unit)', () => {
       // Write a preview file into storage and set preview_path.
       await storageService.saveFile(
         doc.id,
-        `previews/${doc.hash}.png`,
+        `previews/${doc.hash}@pdf-v2.png`,
         rawBuffer,
       );
       await db
         .updateTable('document')
-        .set({ preview_path: `${doc.id}/previews/${doc.hash}.png` })
+        .set({ preview_path: `${doc.id}/previews/${doc.hash}@pdf-v2.png` })
         .where('id', '=', doc.id)
         .execute();
 
@@ -1177,12 +1272,12 @@ describe('DocumentsService (unit)', () => {
       renderMock.mockClear();
 
       // Stub render: write file to storage and return relative path.
-      const expectedPath = `${doc.id}/previews/${doc.hash}.png`;
+      const expectedPath = `${doc.id}/previews/${doc.hash}@pdf-v2.png`;
       renderMock.mockImplementationOnce(
         async (d: { id: number; hash: string }) => {
           await storageService.saveFile(
             d.id,
-            `previews/${d.hash}.png`,
+            `previews/${d.hash}@pdf-v2.png`,
             pngBytes,
           );
           return expectedPath;
@@ -1265,7 +1360,7 @@ describe('DocumentsService (unit)', () => {
 
         await storageService.saveFile(
           doc.id,
-          `previews/${doc.hash}@lg.png`,
+          `previews/${doc.hash}@pdf-v2@lg.png`,
           lgBuffer,
         );
 
@@ -1295,7 +1390,7 @@ describe('DocumentsService (unit)', () => {
         expect(rowBefore.preview_path).toBeNull();
 
         renderMock.mockClear();
-        const expectedLgPath = `${doc.id}/previews/${doc.hash}@lg.png`;
+        const expectedLgPath = `${doc.id}/previews/${doc.hash}@pdf-v2@lg.png`;
         renderMock.mockImplementationOnce(
           async (
             d: { id: number; hash: string },
@@ -1305,7 +1400,7 @@ describe('DocumentsService (unit)', () => {
             expect(variant).toBe('lg');
             await storageService.saveFile(
               d.id,
-              `previews/${d.hash}@lg.png`,
+              `previews/${d.hash}@pdf-v2@lg.png`,
               lgPngBytes,
             );
             return expectedLgPath;

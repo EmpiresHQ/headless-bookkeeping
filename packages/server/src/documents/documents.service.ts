@@ -17,7 +17,11 @@ import {
 } from '../triage/types';
 import type { ExpenseStatus } from '../expenses/types';
 import { DocumentStorageService } from './document-storage.service';
-import { PreviewRenderer, PreviewVariant } from './preview-renderer';
+import {
+  PreviewRenderer,
+  PreviewVariant,
+  previewFilename,
+} from './preview-renderer';
 import {
   Document,
   DocumentArchiveRow,
@@ -365,12 +369,12 @@ export class DocumentsService {
   }
 
   /**
-   * Return the preview PNG bytes and the document hash (for ETag) for a
+   * Return the preview PNG bytes and the source document hash for a
    * document, for the given variant.
    *
    * thumb (default):
-   * - If `preview_path` is already set: read the stored bytes directly.
-   * - If `preview_path` is NULL: invoke PreviewRenderer to render once,
+   * - If `preview_path` is current: read the stored bytes directly.
+   * - If absent or an old PDF render revision: render once from the source,
    *   persist the path to the DB row (lazy self-heal for pre-existing docs),
    *   then read and return the bytes.
    * - If render returns null (non-visual file): throw NotFoundException so the
@@ -378,7 +382,7 @@ export class DocumentsService {
    *
    * lg:
    * - NO DB column backs this variant — storage existence IS the cache.
-   *   Compute the deterministic path `{id}/previews/{hash}@lg.png` and try to
+   *   Compute the current revision's deterministic path and try to
    *   read it directly; on a miss, render once from the raw stored bytes and
    *   read back. `document.preview_path` (the thumb cache) is never touched.
    * - If render returns null: throw NotFoundException.
@@ -395,28 +399,46 @@ export class DocumentsService {
       return this.getLargePreview(doc);
     }
 
-    if (doc.preview_path) {
+    const expectedPath = this.storage.pathFor(
+      doc.id,
+      previewFilename(doc, 'thumb'),
+    );
+    const stalePdfPreview =
+      doc.preview_path !== null &&
+      doc.mime_type === 'application/pdf' &&
+      doc.preview_path !== expectedPath;
+    if (doc.preview_path && !stalePdfPreview) {
       const buffer = await this.storage.readFile(doc.preview_path);
       return { buffer, hash: doc.hash };
     }
 
-    // Lazy render: read stored bytes then render.
-    if (!doc.storage_path) {
-      throw new NotFoundException(
-        `Document ${id} has no stored file to render`,
+    // Lazy render: read stored bytes then render. A stale PDF preview stays
+    // the answer when its replacement cannot be produced — a thumbnail that
+    // was served before must not turn into a 404/500. `preview_path` is left
+    // alone in that case, so the next request tries the render again.
+    let previewPath: string;
+    try {
+      if (!doc.storage_path) {
+        throw new NotFoundException(
+          `Document ${id} has no stored file to render`,
+        );
+      }
+      const rawBytes = await this.storage.readFile(doc.storage_path);
+      const rendered = await this.previewRenderer.render(
+        doc,
+        rawBytes,
+        'thumb',
       );
-    }
-    const rawBytes = await this.storage.readFile(doc.storage_path);
-    const previewPath = await this.previewRenderer.render(
-      doc,
-      rawBytes,
-      'thumb',
-    );
-
-    if (previewPath === null) {
-      throw new NotFoundException(
-        `Document ${id} cannot be rendered as a preview`,
-      );
+      if (rendered === null) {
+        throw new NotFoundException(
+          `Document ${id} cannot be rendered as a preview`,
+        );
+      }
+      previewPath = rendered;
+    } catch (error) {
+      if (!stalePdfPreview || !doc.preview_path) throw error;
+      const buffer = await this.storage.readFile(doc.preview_path);
+      return { buffer, hash: doc.hash };
     }
 
     // Persist the path so subsequent requests skip the render.
@@ -438,7 +460,7 @@ export class DocumentsService {
   private async getLargePreview(
     doc: Document,
   ): Promise<{ buffer: Buffer; hash: string }> {
-    const lgPath = `${doc.id}/previews/${doc.hash}@lg.png`;
+    const lgPath = `${doc.id}/${previewFilename(doc, 'lg')}`;
     try {
       const buffer = await this.storage.readFile(lgPath);
       return { buffer, hash: doc.hash };
@@ -810,7 +832,7 @@ export class DocumentsService {
     const filePaths = await this.db.transaction().execute(async (trx) => {
       const doc = await trx
         .selectFrom('document')
-        .select(['id', 'storage_path', 'preview_path', 'hash'])
+        .select(['id', 'storage_path', 'preview_path', 'hash', 'mime_type'])
         .where('id', '=', id)
         .executeTakeFirst();
       if (!doc) throw new NotFoundException(`Document ${id} not found`);
@@ -883,6 +905,10 @@ export class DocumentsService {
         // it can always be listed for cleanup — DocumentStorageService.
         // deleteFile swallows ENOENT when it was never rendered.
         `${doc.id}/previews/${doc.hash}@lg.png`,
+        // Include legacy and current revisions after lazy PDF regeneration.
+        `${doc.id}/previews/${doc.hash}.png`,
+        `${doc.id}/${previewFilename(doc, 'thumb')}`,
+        `${doc.id}/${previewFilename(doc, 'lg')}`,
         ...artifacts.map((a) => a.storage_path),
       ].filter((p): p is string => p !== null);
 
