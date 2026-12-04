@@ -8,12 +8,8 @@
  *   HEIC (or magic-byte HEIC) -> HeicDecoder.toPng -> sharp resize -> PNG
  *   anything else / corrupt   -> null (never throws)
  *
- * Variant table (VARIANTS below) controls the longest-edge cap, PDF raster
- * DPI, and filename suffix per variant:
- *   thumb -> `{docId}/previews/{hash}.png`      (CRITICAL: no suffix — existing
- *             preview_path DB rows point at this exact filename)
- *   lg    -> `{docId}/previews/{hash}@lg.png`   (lazily rendered; storage
- *             existence IS the cache, no DB column)
+ * PDF filenames include a render revision so previews produced without font
+ * substitutes are regenerated on first view. Other image paths stay stable.
  *
  * This is the single render path shared by early intake (Task 3) and the lazy
  * fallback preview endpoint (Task 4). It lives in DocumentsModule with no
@@ -34,19 +30,33 @@ const execFileAsync = promisify(execFile);
 
 export type PreviewVariant = 'thumb' | 'lg';
 
+export function previewFilename(
+  document: Pick<Document, 'hash' | 'mime_type'>,
+  variant: PreviewVariant,
+): string {
+  const revision = document.mime_type === 'application/pdf' ? '@pdf-v2' : '';
+  const suffix = variant === 'lg' ? '@lg' : '';
+  return `previews/${document.hash}${revision}${suffix}.png`;
+}
+
 /**
  * Per-variant render parameters.
  *  - maxEdge: longest edge cap in pixels (sharp `resize`, withoutEnlargement).
  *  - dpi: pdftoppm raster DPI for PDFs. thumb stays at the historical 50 DPI
  *    (fast, low memory); lg renders at 150 DPI so `maxEdge` has real detail
  *    to downscale from instead of upscaling a blurry 50-DPI raster.
- *  - suffix: appended to the content-addressed filename. thumb's suffix MUST
- *    stay '' — existing preview_path DB rows point at `previews/{hash}.png`.
  */
 const VARIANTS = {
-  thumb: { maxEdge: 256, dpi: '50', suffix: '' },
-  lg: { maxEdge: 1600, dpi: '150', suffix: '@lg' },
+  thumb: { maxEdge: 256, dpi: '50' },
+  lg: { maxEdge: 1600, dpi: '150' },
 } as const;
+
+/**
+ * PDF renders allowed to run at once. A list view requests one thumbnail per
+ * row, and a new render revision makes every existing PDF preview a cache
+ * miss at the same moment; unbounded, that is one `pdftoppm` process per row.
+ */
+const MAX_CONCURRENT_PDF_RENDERS = 2;
 
 const RASTER_MIME_TYPES = new Set([
   'image/jpeg',
@@ -68,6 +78,8 @@ const HEIC_MIME_TYPES = new Set([
 @Injectable()
 export class PreviewRenderer {
   private readonly logger = new Logger(PreviewRenderer.name);
+  private activePdfRenders = 0;
+  private readonly pdfRenderQueue: Array<() => void> = [];
 
   constructor(
     private readonly storage: DocumentStorageService,
@@ -96,10 +108,7 @@ export class PreviewRenderer {
 
       // DocumentStorageService.saveFile(id, filename) writes to
       // {root}/{id}/{filename} and returns join(String(id), filename).
-      // We use filename=`previews/{hash}{suffix}.png` so the returned
-      // relative path is `{id}/previews/{hash}{suffix}.png` - stable and
-      // content-addressed. thumb's suffix is '' (unchanged filename).
-      const filename = `previews/${document.hash}${spec.suffix}.png`;
+      const filename = previewFilename(document, variant);
       const relativePath = await this.storage.saveFile(
         document.id,
         filename,
@@ -162,8 +171,28 @@ export class PreviewRenderer {
     }
   }
 
-  /** Rasterise page 1 of a PDF at spec.dpi, then resize to spec.maxEdge. */
+  /** Run one PDF render at a time per slot; the rest wait their turn. */
   private async renderPdf(
+    bytes: Buffer,
+    spec: (typeof VARIANTS)[PreviewVariant],
+  ): Promise<Buffer | null> {
+    if (this.activePdfRenders >= MAX_CONCURRENT_PDF_RENDERS) {
+      // The finishing render hands its slot over, so the count stays put.
+      await new Promise<void>((resolve) => this.pdfRenderQueue.push(resolve));
+    } else {
+      this.activePdfRenders++;
+    }
+    try {
+      return await this.rasterisePdf(bytes, spec);
+    } finally {
+      const next = this.pdfRenderQueue.shift();
+      if (next) next();
+      else this.activePdfRenders--;
+    }
+  }
+
+  /** Rasterise page 1 of a PDF at spec.dpi, then resize to spec.maxEdge. */
+  private async rasterisePdf(
     bytes: Buffer,
     spec: (typeof VARIANTS)[PreviewVariant],
   ): Promise<Buffer | null> {
