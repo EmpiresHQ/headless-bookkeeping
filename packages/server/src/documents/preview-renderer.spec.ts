@@ -252,6 +252,36 @@ describe('PreviewRenderer', () => {
     });
   });
 
+  it('runs at most two PDF renders at once and still completes the rest', async () => {
+    const png = await smallPng();
+    let active = 0;
+    let peak = 0;
+    jest
+      .spyOn(
+        renderer as unknown as { rasterisePdf: () => Promise<Buffer> },
+        'rasterisePdf',
+      )
+      .mockImplementation(async () => {
+        peak = Math.max(peak, ++active);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        active--;
+        return png;
+      });
+
+    const paths = await Promise.all(
+      Array.from({ length: 7 }, (_, i) =>
+        renderer.render(
+          makeDoc({ id: i + 1, mime_type: 'application/pdf' }),
+          Buffer.from('pdf'),
+        ),
+      ),
+    );
+
+    expect(peak).toBe(2);
+    expect(paths.every((path) => path !== null)).toBe(true);
+    expect(storage.saved.size).toBe(7);
+  });
+
   // ── PDF (requires pdftoppm) ───────────────────────────────────────────────
   const maybePdf = hasPdftoppm() ? describe : describe.skip;
 

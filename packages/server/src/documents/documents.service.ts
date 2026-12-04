@@ -399,32 +399,46 @@ export class DocumentsService {
       return this.getLargePreview(doc);
     }
 
-    const expectedPath = `${doc.id}/${previewFilename(doc, 'thumb')}`;
-    if (
-      doc.preview_path &&
-      (doc.mime_type !== 'application/pdf' || doc.preview_path === expectedPath)
-    ) {
+    const expectedPath = this.storage.pathFor(
+      doc.id,
+      previewFilename(doc, 'thumb'),
+    );
+    const stalePdfPreview =
+      doc.preview_path !== null &&
+      doc.mime_type === 'application/pdf' &&
+      doc.preview_path !== expectedPath;
+    if (doc.preview_path && !stalePdfPreview) {
       const buffer = await this.storage.readFile(doc.preview_path);
       return { buffer, hash: doc.hash };
     }
 
-    // Lazy render: read stored bytes then render.
-    if (!doc.storage_path) {
-      throw new NotFoundException(
-        `Document ${id} has no stored file to render`,
+    // Lazy render: read stored bytes then render. A stale PDF preview stays
+    // the answer when its replacement cannot be produced — a thumbnail that
+    // was served before must not turn into a 404/500. `preview_path` is left
+    // alone in that case, so the next request tries the render again.
+    let previewPath: string;
+    try {
+      if (!doc.storage_path) {
+        throw new NotFoundException(
+          `Document ${id} has no stored file to render`,
+        );
+      }
+      const rawBytes = await this.storage.readFile(doc.storage_path);
+      const rendered = await this.previewRenderer.render(
+        doc,
+        rawBytes,
+        'thumb',
       );
-    }
-    const rawBytes = await this.storage.readFile(doc.storage_path);
-    const previewPath = await this.previewRenderer.render(
-      doc,
-      rawBytes,
-      'thumb',
-    );
-
-    if (previewPath === null) {
-      throw new NotFoundException(
-        `Document ${id} cannot be rendered as a preview`,
-      );
+      if (rendered === null) {
+        throw new NotFoundException(
+          `Document ${id} cannot be rendered as a preview`,
+        );
+      }
+      previewPath = rendered;
+    } catch (error) {
+      if (!stalePdfPreview || !doc.preview_path) throw error;
+      const buffer = await this.storage.readFile(doc.preview_path);
+      return { buffer, hash: doc.hash };
     }
 
     // Persist the path so subsequent requests skip the render.

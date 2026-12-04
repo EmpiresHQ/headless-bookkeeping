@@ -1180,6 +1180,46 @@ describe('DocumentsService (unit)', () => {
       },
     );
 
+    it('keeps serving a legacy PDF thumbnail when its replacement cannot be rendered', async () => {
+      const { document: doc } = await service.upload({
+        buffer: Buffer.from('original PDF'),
+        filename: 'invoice.pdf',
+        mimeType: 'application/pdf',
+        channel: 'upload',
+        sourceIdentifier: null,
+      });
+      const legacyPath = await storageService.saveFile(
+        doc.id,
+        `previews/${doc.hash}.png`,
+        Buffer.from('legacy thumbnail'),
+      );
+      await db
+        .updateTable('document')
+        .set({ preview_path: legacyPath })
+        .where('id', '=', doc.id)
+        .execute();
+      renderMock.mockClear();
+      renderMock.mockResolvedValueOnce(null);
+
+      expect((await service.getPreview(doc.id)).buffer).toEqual(
+        Buffer.from('legacy thumbnail'),
+      );
+      expect(renderMock).toHaveBeenCalledTimes(1);
+      // The stale path stays, so a later request retries the render.
+      expect((await service.getById(doc.id)).preview_path).toBe(legacyPath);
+
+      renderMock.mockImplementationOnce(async () =>
+        storageService.saveFile(
+          doc.id,
+          `previews/${doc.hash}@pdf-v2.png`,
+          Buffer.from('visible text'),
+        ),
+      );
+      expect((await service.getPreview(doc.id)).buffer).toEqual(
+        Buffer.from('visible text'),
+      );
+    });
+
     it('(a) streams stored bytes without calling renderer when preview_path is set', async () => {
       const rawBuffer = Buffer.from('fake png bytes');
       const { document: doc } = await service.upload({
