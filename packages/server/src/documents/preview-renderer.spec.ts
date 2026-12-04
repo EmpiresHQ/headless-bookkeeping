@@ -266,8 +266,7 @@ describe('PreviewRenderer', () => {
       const path = await renderer.render(doc, bytes);
 
       expect(path).not.toBeNull();
-      expect(path).toMatch(/previews\//);
-      expect(path).toMatch(/\.png$/);
+      expect(path).toBe(`1/previews/${doc.hash}@pdf-v2.png`);
 
       const saved = storage.saved.get(path!);
       expect(saved).toBeDefined();
@@ -339,7 +338,7 @@ describe('PreviewRenderer', () => {
         const path = await renderer.render(doc, bytes, 'lg');
 
         expect(path).not.toBeNull();
-        expect(path).toMatch(/previews\/.*@lg\.png$/);
+        expect(path).toBe(`1/previews/${doc.hash}@pdf-v2@lg.png`);
 
         const saved = storage.saved.get(path!);
         expect(saved).toBeDefined();
