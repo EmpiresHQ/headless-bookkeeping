@@ -17,6 +17,21 @@ Intake currently transcribes a Document to markdown (text layer or an external O
 - The model has **read-only lookup tools** (suppliers, categories, classification memory) and returns one structured result. It has no write tool and never creates, changes or posts a business object.
 - The AI↔kernel boundary of ADR-0024 is unchanged: only schema-validated structured output crosses it; the model proposes **Category** and counterparty identity, never an account or a VAT code; deterministic Rules, Policy and the country plugin stay authoritative.
 
+### The session is built for prefix caching
+
+"One session" is not server-side state: every inference request resends the whole conversation. The design relies on the inference server, or a third-party provider, reusing the computed prefix, so the pages are prefilled once per document and every later request in the session pays only for its new suffix. On a local CPU endpoint that is minutes of prefill; on a paid provider it is input tokens billed again at full price.
+
+The request layout is therefore part of this decision:
+
+- **The system prompt is byte-identical for every document and every step of the session.** It holds only stable content: the role, the Category list, the country plugin's guidance, the Organization's identity and the untrusted-data rules. Nothing per-document goes there: no direction hint, ids, dates or file names.
+- **The document comes next**, in one fixed representation (the ordered page images, plus any text layer sent alongside), before any step instruction.
+- **Step instructions, application-supplied context (lookup results, the direction decided by the application) and tool exchanges are appended after the document**, as later turns. Earlier turns are never rewritten: a continuation request extends the previous one byte for byte.
+- The output schema travels as the request's structured-output parameter, not as prompt text, so changing it between requests does not break the prefix.
+- Providers that cache only on explicit request (for example a `cache_control` breakpoint) get the breakpoint after the document. Providers with automatic prefix caching need nothing more than this ordering.
+- Reasoning blocks that a chat template strips from earlier assistant turns break the prefix from that turn onward. The system prompt and the document stay cached; the session must not depend on more than that.
+
+The operator's editable instruction is part of the stable system prompt, so a change to it invalidates the cache once and is then reused.
+
 ### One result, three sections
 
 - **extraction** — what the document states: document type; seller and buyer identities and requisites; number, dates, currency; `items[]` with the line facts (description, quantity, unit price, discount, stated tax, amounts); totals; payment details; for a credit note, the reference to the original invoice.
@@ -83,7 +98,7 @@ Only this was measured on the production endpoint (LiteLLM → local Qwen with a
 Not yet verified, and required before committing to this design:
 
 - vision input, tool calling and strict structured output working **together** on that endpoint;
-- whether the server reuses the image prefix across tool-continuation requests, and therefore what a multi-request session costs;
+- whether the server reuses the image prefix across tool-continuation requests (observed `cached_tokens` and prefill time), and therefore what a multi-request session costs — the layout in [The session is built for prefix caching](#the-session-is-built-for-prefix-caching) is necessary for reuse but does not guarantee it: request routing and cache eviction on the server decide;
 - latency and context behaviour as page count and line count grow.
 
 No page, size or time limit is fixed by this ADR. They are to be chosen from measurements on representative documents.
