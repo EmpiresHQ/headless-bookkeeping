@@ -13,7 +13,7 @@ class FakeAgentConfig {
     });
   }
 
-  resolveModelConfig(): Promise<string> {
+  resolveAgentModel(): Promise<string> {
     return Promise.resolve(DEFAULT_MODEL);
   }
 }

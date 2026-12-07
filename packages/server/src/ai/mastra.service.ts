@@ -105,7 +105,7 @@ export class MastraService {
   async buildTriageRelevanceAgent(
     orgContext?: OrgIdentityContext,
   ): Promise<Agent> {
-    const model = await this.config.resolveModelConfig('triage_classification');
+    const model = await this.config.resolveAgentModel('triage_classification');
     const base =
       'You are the relevance gate of a bookkeeping system. ' +
       'Answer with ONE enum value — nothing else. ' +
@@ -128,7 +128,7 @@ export class MastraService {
   ): Promise<Agent> {
     const instructions =
       await this.config.resolveInstructions('triage_enrichment');
-    const model = await this.config.resolveModelConfig('triage_enrichment');
+    const model = await this.config.resolveAgentModel('triage_enrichment');
     const categories = await this.categoryService.list();
     const org = await this.organizationService.getOrganization();
     const plugin = this.pluginLoader.resolve(org.country);
@@ -154,7 +154,7 @@ export class MastraService {
     const instructions = await this.config.resolveInstructions(
       'triage_classification',
     );
-    const model = await this.config.resolveModelConfig('triage_classification');
+    const model = await this.config.resolveAgentModel('triage_classification');
     const categories = await this.categoryService.list();
     const org = await this.organizationService.getOrganization();
     const plugin = this.pluginLoader.resolve(org.country);
@@ -181,7 +181,7 @@ export class MastraService {
    */
   async buildBankMappingAgent(): Promise<Agent> {
     const instructions = await this.config.resolveInstructions('bank_mapping');
-    const model = await this.config.resolveModelConfig('bank_mapping');
+    const model = await this.config.resolveAgentModel('bank_mapping');
     return new Agent({
       id: 'bank-mapping-agent',
       name: 'Bank Mapping Agent',

@@ -19,7 +19,7 @@ export class IntentClassifierService {
    */
   async buildAgent(): Promise<Agent> {
     const { instructions } = await this.config.resolve('intent_classifier');
-    const model = await this.config.resolveModelConfig('intent_classifier');
+    const model = await this.config.resolveAgentModel('intent_classifier');
     return new Agent({
       id: 'intent-classifier',
       name: 'Intent Classifier',

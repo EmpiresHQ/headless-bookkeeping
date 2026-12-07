@@ -1,5 +1,6 @@
 // src/ai/agent-config.service.ts
 import { Inject, Injectable } from '@nestjs/common';
+import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import { Kysely } from 'kysely';
 import { KYSELY_MODULE_CONNECTION_TOKEN } from 'nestjs-kysely';
 import { Database } from '../database/types';
@@ -10,6 +11,12 @@ import {
   ModelConfig,
   ResolvedAgentConfig,
 } from './agent-config';
+
+/**
+ * Provider name for the AI SDK models built in `resolveAgentModel`. It must NOT
+ * be a provider in Mastra's registry, or Mastra drops temperature/topP.
+ */
+export const ENDPOINT_PROVIDER_NAME = 'hbk-endpoint';
 
 @Injectable()
 export class AgentConfigService {
@@ -59,6 +66,31 @@ export class AgentConfigService {
     };
   }
 
+  /**
+   * What an Agent's `model` is given. With no `ai_base_url` it is the bare
+   * `provider/model` id for Mastra's gateway. With one, it is an AI SDK
+   * OpenAI-compatible model built here, NOT Mastra's `{ id, url }` config:
+   * Mastra's model router checks that id against its provider registry and,
+   * for a known provider (`openai/…`) with an unlisted model, silently drops
+   * `temperature`/`topP`/`topK` from the request (Mastra ≥1.8x). A model
+   * instance bypasses the registry, so the sampling settings we pass reach the
+   * endpoint. The model name sent is the id after its provider prefix
+   * (`openai/qwen-cpu-3.8` → `qwen-cpu-3.8`), the same name Mastra sent. The
+   * provider name must be unknown to Mastra's registry too (see
+   * ENDPOINT_PROVIDER_NAME).
+   */
+  async resolveAgentModel(key: AgentKey): Promise<AgentModel> {
+    const config = await this.resolveModelConfig(key);
+    if (typeof config === 'string') return config;
+    const provider = createOpenAICompatible({
+      name: ENDPOINT_PROVIDER_NAME,
+      baseURL: config.url,
+      ...(config.apiKey ? { apiKey: config.apiKey } : {}),
+      supportsStructuredOutputs: true,
+    });
+    return provider.chatModel(endpointModelName(config.id));
+  }
+
   /** `prompt.<key>` → AGENT_PROMPTS[key]. */
   async resolveInstructions(key: AgentKey): Promise<string> {
     const override = await this.read(`prompt.${key}`);
@@ -72,4 +104,15 @@ export class AgentConfigService {
     ]);
     return { model, instructions };
   }
+}
+
+/** An Agent's `model`: a gateway id, or a model aimed at the configured endpoint. */
+export type AgentModel =
+  | string
+  | ReturnType<ReturnType<typeof createOpenAICompatible>['chatModel']>;
+
+/** The name the endpoint knows a model by: the id after its `provider/` prefix. */
+export function endpointModelName(id: string): string {
+  const slash = id.indexOf('/');
+  return slash === -1 ? id : id.slice(slash + 1);
 }
