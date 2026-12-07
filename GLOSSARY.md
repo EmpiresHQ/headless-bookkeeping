@@ -29,3 +29,12 @@ _Avoid_: cosmetic correction, PDF overwrite, replacement voucher
 
 **Current rendition**: the presentation revision a sales invoice currently serves to the customer. Earlier renditions remain in its history while the invoice exists; discarding an unsent draft also discards that draft's history. A rendition is not evidence for another accounting event.
 _Avoid_: current document (when it could mean the original source)
+
+**Analysis attempt**: one run of document analysis over a Document's source, kept with the model's original response and its provenance. A Document can have several; a later attempt never replaces an earlier one or a human edit.
+_Avoid_: OCR result, transcription, re-triage (for the record itself)
+
+**Seller facts**: the seller identity and requisites confirmed for one document or business transaction, kept whether or not a Supplier exists for that seller.
+_Avoid_: Supplier (when no Entity is meant), vendor record
+
+**Skipped document**: a Document confidently recognised as a type document analysis does not handle, kept with its original and the reason. Distinct from a Document held for review because its type is unknown or unreadable.
+_Avoid_: Rejected document, ignored document
