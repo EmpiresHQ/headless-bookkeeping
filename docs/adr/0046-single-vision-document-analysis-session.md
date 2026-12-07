@@ -23,14 +23,16 @@ Intake currently transcribes a Document to markdown (text layer or an external O
 
 The request layout is therefore part of this decision:
 
-- **The system prompt is byte-identical for every document and every step of the session.** It holds only stable content: the role, the Category list, the country plugin's guidance, the Organization's identity and the untrusted-data rules. Nothing per-document goes there: no direction hint, ids, dates or file names.
+- **The system prompt is byte-identical for every document and every step of the session.** It holds only stable content that every step may see: the session protocol, the valid Category keys as reference data, the Organization's identity and the untrusted-data rules. Nothing per-document goes there: no direction hint, ids, dates or file names. Rules that bind only some steps — the country plugin's document-type guidance, the operator's instruction, the rule to choose a Category — are not stable across steps and go into the step turns, restated in each step that relies on them rather than referenced back.
 - **The document comes next**, in one fixed representation (the ordered page images, plus any text layer sent alongside), before any step instruction.
 - **Step instructions, application-supplied context (lookup results, the direction decided by the application) and tool exchanges are appended after the document**, as later turns. Earlier turns are never rewritten: a continuation request extends the previous one byte for byte.
+- A step whose rules contradict a later step's (for example a relevance pre-check that treats preliminary documents differently) **branches off the document prefix** instead of being carried forward, so its rules and answer never steer the later steps. The branch still reuses the system prompt and the document.
+- The document and the first step instruction are consecutive user turns; the model's chat template must accept that.
 - The output schema travels as the request's structured-output parameter, not as prompt text, so changing it between requests does not break the prefix.
 - Providers that cache only on explicit request (for example a `cache_control` breakpoint) get the breakpoint after the document. Providers with automatic prefix caching need nothing more than this ordering.
 - Reasoning blocks that a chat template strips from earlier assistant turns break the prefix from that turn onward. The system prompt and the document stay cached; the session must not depend on more than that.
 
-The operator's editable instruction is part of the stable system prompt, so a change to it invalidates the cache once and is then reused.
+The operator's editable instruction is a step turn after the document, so changing it does not invalidate the cached system prompt or document.
 
 ### One result, three sections
 
