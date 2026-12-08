@@ -35,6 +35,7 @@ const extractionAnswer = (seller: Record<string, unknown> = {}) => ({
   currency: 'EUR',
   order_reference: null,
   original_invoice_number: null,
+  vat_marking: null,
   seller: {
     name: 'OpenAI Ireland',
     registration_number: '123',
@@ -83,25 +84,11 @@ const extractionAnswer = (seller: Record<string, unknown> = {}) => ({
 });
 
 const classificationAnswer = (p: Record<string, unknown> = {}) => ({
-  kind: 'new_expense',
-  document_type: 'invoice',
-  gross_amount: 18468,
-  vat_amount: 0,
-  tax_point_date: '2026-11-03',
   category: 'software',
-  currency: 'EUR',
-  supplier_invoice_number: 'QXX',
   confidence: 0.9,
-  supplier_proposal: {
-    mode: 'create',
-    create_name: 'OpenAI Ireland',
-    create_country: 'IE',
-    create_registration_key: 'IE4143435AH',
-    create_email: null,
-    create_phone: null,
-    create_address: null,
-  },
-  document_vat_marking: null,
+  service_place_rule: null,
+  place_of_supply_country: null,
+  eu_vat_facts: null,
   line_categories: [
     { line_index: 0, category: 'software', confidence: 0.9, explanation: 'e' },
   ],
@@ -116,10 +103,7 @@ const setup = () => {
       supplier: { resolution: 'unmatched' as const },
       classificationMemory: [],
     })),
-    resolveDocumentAnalysisClassification: jest.fn(async () => ({
-      rules: 'RULES',
-      categoryKeys: ['software', 'other'],
-    })),
+    documentAnalysisCategoryKeys: jest.fn(async () => ['software', 'other']),
   };
   const pages = { pagesFor: jest.fn(), pagesOf: jest.fn() };
   const organizations = {
@@ -216,7 +200,7 @@ describe('DocumentAnalysisService.analysePages — the session', () => {
     expect(classification).toHaveLength(6);
     expect(classification[4]).toMatchObject({ role: 'assistant' });
     expect(classification[5]).toMatchObject({ role: 'user' });
-    expect(JSON.stringify(classification[5])).toContain('RULES');
+    expect(JSON.stringify(classification[5])).toContain('STEP: classification');
   });
 
   it('stops after triage when the file is not a business document', async () => {
@@ -249,13 +233,7 @@ describe('DocumentAnalysisService.analysePages — the session', () => {
 
   it('retries a classification reply Mastra did not accept as the schema', async () => {
     const { service, generate, reply } = setup();
-    const unaccepted = classificationAnswer({
-      supplier_proposal: {
-        mode: 'create',
-        create_name: 'ISD-BAR',
-        create_country: null,
-      },
-    });
+    const unaccepted = classificationAnswer({ category: 'snacks' });
     generate
       .mockResolvedValueOnce(reply(triageAnswer()))
       .mockResolvedValueOnce(reply(extractionAnswer()))
@@ -272,7 +250,7 @@ describe('DocumentAnalysisService.analysePages — the session', () => {
       (s) => s.step === 'classification',
     );
     expect(attempts).toHaveLength(2);
-    expect(attempts[0].rejected).toContain('create_country');
+    expect(attempts[0].rejected).toContain('category');
     expect(generate.mock.calls[2][1]).toMatchObject({
       structuredOutput: { errorStrategy: 'warn' },
     });
@@ -283,9 +261,7 @@ describe('DocumentAnalysisService.analysePages — the session', () => {
     expect(retry.slice(0, first.length)).toEqual(first);
     expect(retry).toHaveLength(first.length + 2);
     expect(retry[first.length]).toMatchObject({ role: 'assistant' });
-    expect(retry[first.length + 1].content).toContain(
-      'supplier_proposal.create_country',
-    );
+    expect(retry[first.length + 1].content).toContain('category:');
   });
 
   it('shows a reconciliation rejection back to the model on the retry', async () => {
@@ -293,7 +269,7 @@ describe('DocumentAnalysisService.analysePages — the session', () => {
     generate
       .mockResolvedValueOnce(reply(triageAnswer()))
       .mockResolvedValueOnce(reply(extractionAnswer()))
-      .mockResolvedValue(reply(classificationAnswer({ kind: 'new_income' })));
+      .mockResolvedValue(reply(classificationAnswer({ category: null })));
 
     const outcome = failure(await service.analysePages(PAGES));
 
@@ -334,49 +310,76 @@ describe('DocumentAnalysisService.analysePages — the session', () => {
         reply(extractionAnswer({ vat_number: ORG.vat_registration_number })),
       )
       .mockResolvedValueOnce(
-        reply(
-          classificationAnswer({
-            kind: 'new_sales_invoice',
-            supplier_proposal: undefined,
-          }),
-        ),
+        reply(classificationAnswer({ category: null, line_categories: [] })),
       );
 
     const outcome = classified(await service.analysePages(PAGES));
 
     expect(outcome.direction).toBe('outgoing');
+    expect(outcome.result.kind).toBe('new_sales_invoice');
+    // The fixture prints no buyer: no customer to propose.
+    expect(outcome.result.customer_proposal).toBeUndefined();
     expect(mastra.resolveSupplierContext).not.toHaveBeenCalled();
   });
 
-  it('retries a classification the reconciliation rejects, with the reason as a suffix', async () => {
+  it('asks again, with the reason, when a purchase gets no category', async () => {
     const { service, generate, reply } = setup();
     generate
       .mockResolvedValueOnce(reply(triageAnswer()))
       .mockResolvedValueOnce(reply(extractionAnswer()))
-      .mockResolvedValueOnce(
-        reply(
-          classificationAnswer({
-            supplier_proposal: {
-              mode: 'match',
-              match_entity_id: 5,
-              observed_country: 'IE',
-              observed_registration_key: 'IE4143435AH',
-            },
-          }),
-        ),
-      )
+      .mockResolvedValueOnce(reply(classificationAnswer({ category: null })))
       .mockResolvedValueOnce(reply(classificationAnswer()));
 
     const outcome = classified(await service.analysePages(PAGES));
 
-    expect(outcome.trace.steps).toHaveLength(4);
-    expect(outcome.trace.steps[2].rejected).toBe(
-      'Model proposed an existing supplier without a deterministic match',
-    );
+    expect(outcome.trace.steps[2].rejected).toContain('category is null');
     const retry = generate.mock.calls[3][0] as SessionMessage[];
     expect(retry.slice(0, 6)).toEqual(generate.mock.calls[2][0]);
     expect(retry).toHaveLength(8);
-    expect(String(retry[7].content)).toContain('deterministic match');
+    expect(String(retry[7].content)).toContain('choose the closest category');
+  });
+
+  it('assembles the Pass 2 result from the extraction and the judgement', async () => {
+    const { service, generate, reply } = setup();
+    generate
+      .mockResolvedValueOnce(reply(triageAnswer()))
+      .mockResolvedValueOnce(
+        reply({ ...extractionAnswer(), vat_marking: 'Reverse charge' }),
+      )
+      .mockResolvedValueOnce(reply(classificationAnswer()));
+
+    const { result } = classified(await service.analysePages(PAGES));
+
+    expect(result).toMatchObject({
+      kind: 'new_expense',
+      document_type: 'invoice',
+      gross_amount: 18468,
+      vat_amount: 0,
+      currency: 'EUR',
+      category: 'software',
+      document_vat_marking: 'Reverse charge',
+      supplier_proposal: {
+        mode: 'create',
+        create_country: 'IE',
+        create_registration_key: 'IE4143435AH',
+      },
+    });
+  });
+
+  it('fails as evidence-invalid, without retrying, when the document prints no total', async () => {
+    const { service, generate, reply } = setup();
+    const noTotal = extractionAnswer();
+    generate
+      .mockResolvedValueOnce(reply(triageAnswer()))
+      .mockResolvedValueOnce(
+        reply({ ...noTotal, totals: { ...noTotal.totals, gross: null } }),
+      )
+      .mockResolvedValueOnce(reply(classificationAnswer()));
+
+    const outcome = failure(await service.analysePages(PAGES));
+
+    expect(outcome.category).toBe('evidence-invalid');
+    expect(generate).toHaveBeenCalledTimes(3);
   });
 
   it('fails with context-failed when the supplier lookup throws', async () => {

@@ -52,18 +52,25 @@ export interface AnalysisOrgIdentity {
 /**
  * The session's system prompt: the operator's instruction plus the identity of
  * the organization whose books these are. Stable for every document and step.
- * Step rules, category lists and lookup data are NOT here: they belong to the
- * step that uses them.
+ * The category list is here too: it is the same for every document, so it is
+ * computed once and then reused from the prefix cache. Step rules and lookup
+ * data belong to the step that uses them.
  */
 export function analysisSystemPrompt(
   instruction: string,
   org: AnalysisOrgIdentity,
+  categories: { key: string; label: string }[] = [],
 ): string {
   return (
     instruction +
     '\n\nOUR ORGANIZATION (the books being kept): ' +
     `name="${org.name ?? 'unknown'}", VAT="${org.vatNumber ?? 'unknown'}", ` +
-    `registry number="${org.registrationNumber ?? 'unknown'}", IBAN="${org.iban ?? 'unknown'}".`
+    `registry number="${org.registrationNumber ?? 'unknown'}", IBAN="${org.iban ?? 'unknown'}".` +
+    (categories.length
+      ? '\n\nCATEGORIES (expense categories, key: label): ' +
+        categories.map((c) => `${c.key}: ${c.label}`).join('; ') +
+        '.'
+      : '')
   );
 }
 
@@ -125,6 +132,7 @@ export const EXTRACTION_STEP =
   '- issue_date, tax_point_date (date of supply, if printed separately), due_date: YYYY-MM-DD.\n' +
   '- currency: ISO 4217 code, only if printed or shown by a symbol.\n' +
   '- order_reference: an order number the document refers to. original_invoice_number: for a credit note, the invoice it corrects.\n' +
+  '- vat_marking: a VAT note exactly as printed (e.g. "Reverse charge", "VAT exempt under Article 132", "Käibemaksuta"); null if none.\n' +
   '- seller and buyer: name, registration_number (company registry number), vat_number (with its country prefix), country (ISO code from the address or the VAT prefix), address, iban, email, phone. The seller issued the document; the buyer is billed by it.\n' +
   `- lines: every item line in printed order, at most ${MAX_LINES}. quantity and unit as printed; unit_price, discount, net, vat, gross in minor units; vat_rate_percent as a number (22 for 22%); page = the page the line is on. A shipping, fee or discount line is a line. A payment or prepayment row is NOT a line.\n` +
   '- totals: net, vat, gross = the invoiced total after discounts and BEFORE payments or prepayments; prepaid = payments or advances already applied; amount_due = what remains to pay. vat_breakdown: one row per VAT rate printed.\n' +
@@ -134,28 +142,39 @@ export const EXTRACTION_STEP =
 
 /** Pass-through of the data the classification step is given. */
 export interface ClassificationStepInput {
-  /**
-   * The classification rules: the triage classification instruction with the
-   * category list, the country plugin's document hints, the organization's
-   * direction rules and the context contract — the same rules the Pass 2
-   * classifier follows, so the two paths stay comparable.
-   */
-  rules: string;
-  /** Application data: the evidence read in step 2 and the lookup result. */
-  applicationData: unknown;
-  /** The valid category keys, for the per-line categories. */
-  categoryKeys: string[];
+  /** What the application decided the document is for the books. */
+  kind: 'new_expense' | 'new_sales_invoice' | 'correction' | 'not_a_document';
+  direction: 'incoming' | 'outgoing';
+  /** The existing supplier the lookup matched, if any. */
+  supplier: { name: string; country: string } | null;
+  /** Categories earlier documents of this supplier were booked to. */
+  pastCategories: { category: string; count: number }[];
 }
 
+/**
+ * Step 3. The application has already decided the kind, direction, amounts
+ * and counterparty from steps 1–2 and its lookup; the model only judges the
+ * categories and the EU place-of-supply facts. The category list is in the
+ * system prompt, so it is cached across documents.
+ */
 export function classificationStep(input: ClassificationStepInput): string {
   return (
-    'STEP: classification. Classify the document whose facts you extracted above, following these rules.\n\n' +
-    input.rules +
-    '\n\nAPPLICATION DATA (from the application, not from the document): ' +
-    JSON.stringify(input.applicationData) +
-    '\n\nAlso give line_categories: one entry per extracted line, in the same order, with line_index (0-based), ' +
-    `category (one of: ${input.categoryKeys.join(', ')}), confidence from 0 to 1, and a one-sentence explanation. ` +
-    'Lines of one document may have different categories. For a document that is not a purchase, give an empty list.'
+    'STEP: classification. The application has decided from your answers: ' +
+    JSON.stringify({
+      kind: input.kind,
+      direction: input.direction,
+      matched_supplier: input.supplier,
+      past_categories_of_this_supplier: input.pastCategories,
+    }) +
+    '\nJudge only the following, from the document and the facts you extracted:\n' +
+    '- category: the expense category of the whole purchase, from CATEGORIES; null unless kind is new_expense. ' +
+    'Past categories are advisory: classify what was actually bought.\n' +
+    '- line_categories: one entry per extracted line, in the same order: line_index (0-based), category from CATEGORIES, ' +
+    'confidence 0–1, one-sentence explanation. Lines of one document may differ. Empty unless kind is new_expense.\n' +
+    '- confidence: 0–1, how sure you are of the category.\n' +
+    '- service_place_rule, place_of_supply_country, eu_vat_facts: only from explicit document evidence ' +
+    '(ticketed journey countries, property/event/handover country, hire duration, physical/virtual attendance, onboard details), ' +
+    'referencing each fact; otherwise null. Never infer passenger carriage from an airline name or general B2B from a foreign address.'
   );
 }
 

@@ -1,3 +1,4 @@
+import { DocumentKind } from './classification-assembly';
 import {
   DocumentExtractionOutput,
   documentExtractionOutputSchema,
@@ -87,6 +88,7 @@ const BASE_EXTRACTION = {
   currency: 'EUR',
   order_reference: 'W45',
   original_invoice_number: null,
+  vat_marking: null,
   seller: {
     name: 'Mobile Trade OÜ',
     registration_number: '10107924',
@@ -151,9 +153,9 @@ const openAiSeller: Partial<Party> = {
 };
 
 describe('evidenceFromExtraction', () => {
-  it('reads an incoming invoice as a new expense, keyed by the seller VAT number', () => {
+  it('keys a purchase by the seller VAT number', () => {
     expect(
-      evidenceFromExtraction(extraction(openAiSeller), 'incoming'),
+      evidenceFromExtraction(extraction(openAiSeller), 'new_expense'),
     ).toEqual({
       kind: 'new_expense',
       category: null,
@@ -169,7 +171,7 @@ describe('evidenceFromExtraction', () => {
   it('falls back to the registry number when the seller prints no VAT number', () => {
     const evidence = evidenceFromExtraction(
       extraction({ ...openAiSeller, vat_number: null }),
-      'incoming',
+      'new_expense',
     );
 
     expect(evidence.evidence.registrationKey).toBe('123');
@@ -178,17 +180,17 @@ describe('evidenceFromExtraction', () => {
   it('ignores a whitespace-only VAT number in favour of the registry number', () => {
     const evidence = evidenceFromExtraction(
       extraction({ ...openAiSeller, vat_number: '  ' }),
-      'incoming',
+      'new_expense',
     );
 
     expect(evidence.evidence.registrationKey).toBe('123');
   });
 
-  it('reads an incoming credit note as a correction without supplier evidence', () => {
+  it('gives a correction no supplier evidence', () => {
     expect(
       evidenceFromExtraction(
         extraction(openAiSeller, 'credit_note'),
-        'incoming',
+        'correction',
       ),
     ).toEqual({
       kind: 'correction',
@@ -202,9 +204,9 @@ describe('evidenceFromExtraction', () => {
     });
   });
 
-  it('reads any outgoing document as a sales invoice without supplier evidence', () => {
+  it('gives a sales invoice no supplier evidence', () => {
     expect(
-      evidenceFromExtraction(extraction(openAiSeller), 'outgoing'),
+      evidenceFromExtraction(extraction(openAiSeller), 'new_sales_invoice'),
     ).toEqual({
       kind: 'new_sales_invoice',
       category: null,
@@ -217,19 +219,18 @@ describe('evidenceFromExtraction', () => {
     });
   });
 
-  const cases = (): Array<
-    [DocumentExtractionOutput, 'incoming' | 'outgoing']
-  > => [
-    [extraction(openAiSeller), 'incoming'],
-    [extraction({ ...openAiSeller, vat_number: null }), 'incoming'],
-    [extraction(openAiSeller, 'credit_note'), 'incoming'],
-    [extraction(openAiSeller), 'outgoing'],
+  const cases = (): Array<[DocumentExtractionOutput, DocumentKind]> => [
+    [extraction(openAiSeller), 'new_expense'],
+    [extraction({ ...openAiSeller, vat_number: null }), 'new_expense'],
+    [extraction(openAiSeller, 'credit_note'), 'correction'],
+    [extraction(openAiSeller), 'new_sales_invoice'],
+    [extraction(openAiSeller), 'not_a_document'],
   ];
 
   it.each(cases())(
     'produces evidence the shared triage contract accepts (%#)',
-    (source, direction) => {
-      const evidence = evidenceFromExtraction(source, direction);
+    (source, kind) => {
+      const evidence = evidenceFromExtraction(source, kind);
 
       expect(triageEvidenceSchema.parse(evidence)).toEqual(evidence);
     },

@@ -4,13 +4,10 @@ import { normalizeIdentifier } from '../../entities/identifier-normalization';
 import { OrganizationService } from '../../organization/organization.service';
 import { Organization } from '../../organization/types';
 import { Pass2Enrichment, TriageResult } from '../../triage/types';
-import {
-  classificationOutputSchema,
-  parseClassificationOutput,
-} from '../classification-output';
+import { parseClassificationOutput } from '../classification-output';
 import { reconcileClassification } from '../classification-reconciliation';
 import {
-  AI_REQUEST_TIMEOUT_MS,
+  ANALYSIS_STEP_TIMEOUT_MS,
   CLASSIFICATION_MAX_ATTEMPTS,
 } from '../generation-limits';
 import { MastraService } from '../mastra.service';
@@ -18,7 +15,6 @@ import {
   Pass2FailureCategory,
   isModelRefusal,
   processorFailure,
-  timeoutFailure,
 } from '../pass2-agent.service';
 import {
   TriageContext,
@@ -29,13 +25,20 @@ import {
   DocumentExtractionOutput,
   DocumentTriageOutput,
   EarlyExitReason,
-  MAX_LINES,
   Party,
   documentExtractionOutputSchema,
   documentTriageOutputSchema,
   earlyExit,
 } from './analysis-output';
 import { DocumentPagesService, PagesOutcome } from './document-pages.service';
+import {
+  assembleClassification,
+  classificationJudgementSchema,
+  DocumentKind,
+  documentKind,
+  LineCategory,
+  registrationKey,
+} from './classification-assembly';
 import {
   AnalysisInput,
   AnalysisPage,
@@ -74,12 +77,7 @@ export interface AnalysisTrace {
   steps: AnalysisStepTrace[];
 }
 
-export interface LineCategory {
-  line_index: number;
-  category: string;
-  confidence: number;
-  explanation: string;
-}
+export type { LineCategory };
 
 export type DocumentAnalysisOutcome =
   /** Step 1 decided the file is not to be analysed further. */
@@ -124,10 +122,12 @@ type StepResult<T> =
  *   2. extraction      → parties, lines, totals, payment, issues
  *      (application)   → direction from the parties, deterministic supplier
  *                        lookup; the model never supplies a database id
- *   3. classification  → the Pass 2 TriageResult contract + per-line categories
+ *   3. classification  → judgement only: categories (document and lines) and
+ *                        EU place-of-supply facts; the application assembles
+ *                        the Pass 2 TriageResult from steps 1–3
  *
- * The output of step 3 passes the same reconciliation as Pass 2, so the result
- * can feed today's routing unchanged. Not wired into intake yet: the ADR's
+ * The assembled result passes the same reconciliation as Pass 2, so it can
+ * feed today's routing unchanged. Not wired into intake yet: the ADR's
  * migration runs a labelled sample through both paths first.
  */
 @Injectable()
@@ -183,7 +183,7 @@ export class DocumentAnalysisService {
         schema: z.ZodType<T>,
         maxOutputTokens: number,
       ) => {
-        const signal = AbortSignal.timeout(AI_REQUEST_TIMEOUT_MS);
+        const signal = AbortSignal.timeout(ANALYSIS_STEP_TIMEOUT_MS);
         const started = Date.now();
         const entry: AnalysisStepTrace = {
           step,
@@ -248,7 +248,16 @@ export class DocumentAnalysisService {
           opts.maxOutputTokens,
         );
         const entry = trace.steps[trace.steps.length - 1];
-        if (out.signal.aborted) return { ok: false, failure: timeoutFailure() };
+        if (out.signal.aborted) {
+          return {
+            ok: false,
+            failure: {
+              ok: false,
+              category: 'timeout',
+              detail: `The AI did not finish the ${name} step within ${ANALYSIS_STEP_TIMEOUT_MS / 60_000} minutes. Retry when the model server is less busy.`,
+            },
+          };
+        }
         if ('error' in out) {
           last = {
             ok: false,
@@ -334,16 +343,17 @@ export class DocumentAnalysisService {
     session.push({ role: 'user', content: EXTRACTION_STEP }, extraction.answer);
     const extracted = extraction.value;
 
-    // ── Application: direction and deterministic supplier lookup ──
+    // ── Application: direction, kind and deterministic supplier lookup ──
     const direction = sellerIsOrganization(extracted.seller, org)
       ? 'outgoing'
       : 'incoming';
-    const evidence = evidenceFromExtraction(extracted, direction);
+    const kind = documentKind(triage.value.document_class, direction);
+    const evidence = evidenceFromExtraction(extracted, kind);
     let context: TriageContext = {
       supplier: { resolution: 'unmatched' },
       classificationMemory: [],
     };
-    if (evidence.kind === 'new_expense') {
+    if (kind === 'new_expense') {
       try {
         context = await this.lookupSeller(extracted.seller);
       } catch (error) {
@@ -356,50 +366,79 @@ export class DocumentAnalysisService {
       }
     }
 
-    // ── Step 3: classification ───────────────────────────────────
-    const stepInput = await this.mastra.resolveDocumentAnalysisClassification({
-      iban: org.iban,
-      name: org.name,
-      vatNumber: org.vat_registration_number,
-      directionHint: direction,
-    });
-    const lineCategorySchema = z
-      .object({
-        line_index: z.number().int().min(0),
-        category: stepInput.categoryKeys.length
-          ? z.enum(stepInput.categoryKeys as [string, ...string[]])
-          : z.string(),
-        confidence: z.number().min(0).max(1),
-        explanation: z.string().max(300),
-      })
-      .strict();
-    const schema = classificationOutputSchema.extend({
-      line_categories: z.array(lineCategorySchema).max(MAX_LINES),
-    });
+    // ── Step 3: classification (judgement only) ──────────────────
+    const categoryKeys = await this.mastra.documentAnalysisCategoryKeys();
     const message = classificationStep({
-      rules: stepInput.rules,
-      applicationData: { extractedEvidence: evidence, lookupContext: context },
-      categoryKeys: stepInput.categoryKeys,
+      kind,
+      direction,
+      supplier:
+        context.supplier.resolution === 'matched'
+          ? { name: context.supplier.name, country: context.supplier.country }
+          : null,
+      pastCategories: context.classificationMemory,
     });
-    const answer = await step('classification', message, schema, {
-      maxOutputTokens: CLASSIFICATION_MAX_TOKENS,
-      session,
-      attempts: CLASSIFICATION_MAX_ATTEMPTS,
-      accept: ({ line_categories: lineCategories, ...triageShape }) => {
-        const parsed = parseClassificationOutput(triageShape);
-        if (!parsed.success) {
-          return { ok: false, reason: zodIssues(parsed.error) };
-        }
-        const invalid = reconcileClassification(parsed.data, evidence, context);
-        if (invalid) return { ok: false, reason: invalid };
-        return { ok: true, value: { result: parsed.data, lineCategories } };
+    let missing: 'total' | 'date' | null = null;
+    const answer = await step(
+      'classification',
+      message,
+      classificationJudgementSchema(categoryKeys),
+      {
+        maxOutputTokens: CLASSIFICATION_MAX_TOKENS,
+        session,
+        attempts: CLASSIFICATION_MAX_ATTEMPTS,
+        accept: (judgement) => {
+          const assembled = assembleClassification({
+            documentClass: triage.value.document_class,
+            kind,
+            direction,
+            extraction: extracted,
+            context,
+            judgement,
+            org,
+          });
+          if (!assembled.ok) {
+            if ('missing' in assembled) {
+              missing = assembled.missing;
+              return { ok: true, value: null };
+            }
+            return { ok: false, reason: assembled.reason };
+          }
+          const parsed = parseClassificationOutput(assembled.candidate);
+          if (!parsed.success) {
+            return { ok: false, reason: zodIssues(parsed.error) };
+          }
+          const invalid = reconcileClassification(
+            parsed.data,
+            evidence,
+            context,
+          );
+          if (invalid) return { ok: false, reason: invalid };
+          return {
+            ok: true,
+            value: {
+              result: parsed.data,
+              lineCategories: judgement.line_categories,
+            },
+          };
+        },
       },
-    });
+    );
     if (!answer.ok) {
       this.logger.warn(
         `Document analysis classification failed: ${answer.failure.detail}`,
       );
       return fail(answer.failure);
+    }
+    if (!answer.value) {
+      // The document does not print what the books need; no retry helps.
+      return fail({
+        ok: false,
+        category: 'evidence-invalid',
+        detail:
+          missing === 'date'
+            ? 'the document prints no invoice or supply date'
+            : 'the document prints no total to book',
+      });
     }
     const { result, lineCategories } = answer.value;
     return {
@@ -491,14 +530,8 @@ function compactIban(iban: string): string {
  */
 export function evidenceFromExtraction(
   extraction: DocumentExtractionOutput,
-  direction: 'incoming' | 'outgoing',
+  kind: DocumentKind,
 ): TriageEvidence {
-  const kind: TriageEvidence['kind'] =
-    direction === 'outgoing'
-      ? 'new_sales_invoice'
-      : extraction.document_type === 'credit_note'
-        ? 'correction'
-        : 'new_expense';
   const seller = extraction.seller;
   return {
     kind,
@@ -506,9 +539,7 @@ export function evidenceFromExtraction(
     evidence:
       kind === 'new_expense'
         ? {
-            registrationKey:
-              nonBlank(seller.vat_number) ??
-              nonBlank(seller.registration_number),
+            registrationKey: registrationKey(seller),
             name: seller.name,
             country: seller.country,
             goodsVsServices: 'unknown',

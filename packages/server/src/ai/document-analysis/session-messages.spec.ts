@@ -89,16 +89,35 @@ describe('pagesMessage', () => {
 });
 
 describe('classificationStep', () => {
-  it('passes the rules, the application data and the category keys', () => {
+  it("states the application's decisions and asks only for judgement", () => {
     const step = classificationStep({
-      rules: 'RULES',
-      applicationData: { x: 1 },
-      categoryKeys: ['a', 'b'],
+      kind: 'new_expense',
+      direction: 'incoming',
+      supplier: { name: 'OpenAI Ireland', country: 'IE' },
+      pastCategories: [{ category: 'software', count: 3 }],
     });
 
-    expect(step).toContain('RULES');
-    expect(step).toContain('{"x":1}');
-    expect(step).toContain('a, b');
+    expect(step).toContain('"kind":"new_expense"');
+    expect(step).toContain('"matched_supplier":{"name":"OpenAI Ireland"');
+    expect(step).toContain('{"category":"software","count":3}');
+    expect(step).toContain('from CATEGORIES');
+    expect(step).not.toMatch(/gross_amount|supplier_proposal/);
+  });
+});
+
+describe('analysisSystemPrompt categories', () => {
+  it('lists the categories once, in the cached system prompt', () => {
+    const prompt = analysisSystemPrompt(
+      'Read documents.',
+      { name: 'Org', vatNumber: null, registrationNumber: null, iban: null },
+      [
+        { key: 'software', label: 'Software' },
+        { key: 'meals', label: 'Meals' },
+      ],
+    );
+    expect(prompt).toContain(
+      'CATEGORIES (expense categories, key: label): software: Software; meals: Meals.',
+    );
   });
 });
 

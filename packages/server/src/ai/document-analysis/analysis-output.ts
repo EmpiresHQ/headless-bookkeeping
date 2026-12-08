@@ -204,6 +204,9 @@ export const documentExtractionOutputSchema = z
     original_invoice_number: text.describe(
       'Credit notes: the invoice it corrects',
     ),
+    vat_marking: text.describe(
+      'A VAT note as printed, e.g. reverse charge or an exemption',
+    ),
     seller: partySchema,
     buyer: partySchema,
     lines: z.array(extractedLineSchema).max(MAX_LINES),

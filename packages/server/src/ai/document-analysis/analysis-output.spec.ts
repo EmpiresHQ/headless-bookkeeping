@@ -100,6 +100,7 @@ const extraction = {
   currency: 'EUR',
   order_reference: 'W45',
   original_invoice_number: null,
+  vat_marking: null,
   seller: party,
   buyer: noParty,
   lines: [

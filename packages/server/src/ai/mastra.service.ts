@@ -211,46 +211,28 @@ export class MastraService {
       await this.config.resolveInstructions('document_analysis');
     const model = await this.config.resolveAgentModel('document_analysis');
     const org = await this.organizationService.getOrganization();
+    const categories = await this.categoryService.list();
     return new Agent({
       id: 'document-analysis-agent',
       name: 'Document Analysis Agent',
-      instructions: analysisSystemPrompt(instruction, {
-        name: org.name,
-        vatNumber: org.vat_registration_number,
-        registrationNumber: org.registry_code,
-        iban: org.iban,
-      }),
+      instructions: analysisSystemPrompt(
+        instruction,
+        {
+          name: org.name,
+          vatNumber: org.vat_registration_number,
+          registrationNumber: org.registry_code,
+          iban: org.iban,
+        },
+        categories,
+      ),
       model,
       defaultOptions: AGENT_DEFAULT_OPTIONS,
     });
   }
 
-  /**
-   * The rules of the analysis session's classification step: the same rules
-   * the Pass 2 classifier gets (the triage classification instruction, the
-   * category list, the country plugin's document hints, the organization and
-   * direction, the context contract), so both paths stay comparable.
-   */
-  async resolveDocumentAnalysisClassification(
-    orgContext: OrgIdentityContext,
-  ): Promise<{ rules: string; categoryKeys: string[] }> {
-    const instructions = await this.config.resolveInstructions(
-      'triage_classification',
-    );
-    const categories = await this.categoryService.list();
-    const org = await this.organizationService.getOrganization();
-    const plugin = this.pluginLoader.resolve(org.country);
-    const rules = withOrgIdentity(
-      withDocumentHints(
-        withCategoryList(instructions, categories),
-        plugin.getDocumentClassificationHints(),
-      ),
-      orgContext,
-    );
-    return {
-      rules: rules + '\n\n' + CLASSIFICATION_CONTEXT_CONTRACT,
-      categoryKeys: categories.map((c) => c.key),
-    };
+  /** The category keys the analysis session's answers must use. */
+  async documentAnalysisCategoryKeys(): Promise<string[]> {
+    return (await this.categoryService.list()).map((c) => c.key);
   }
 
   /**
