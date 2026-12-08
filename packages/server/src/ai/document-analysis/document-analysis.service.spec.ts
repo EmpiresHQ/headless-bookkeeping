@@ -39,8 +39,31 @@ const stripNulls = (value: unknown): unknown => {
   return value;
 };
 
+/** Wire form: no nulls, except the always-written header facts. */
+const toWire = (
+  full: Record<string, unknown> & {
+    totals: { gross: number | null; vat: number | null };
+  },
+) => {
+  const wire = stripNulls(full) as Record<string, unknown> & {
+    totals: Record<string, unknown>;
+  };
+  for (const key of [
+    'document_number',
+    'issue_date',
+    'tax_point_date',
+    'currency',
+    'vat_marking',
+  ] as const) {
+    wire[key] = full[key];
+  }
+  wire.totals.gross = full.totals.gross;
+  wire.totals.vat = full.totals.vat;
+  return wire;
+};
+
 const extractionAnswer = (seller: Record<string, unknown> = {}) =>
-  stripNulls(fullExtraction(seller)) as Record<string, unknown>;
+  toWire(fullExtraction(seller));
 
 const fullExtraction = (seller: Record<string, unknown> = {}) => ({
   document_type: 'invoice',
@@ -402,11 +425,10 @@ describe('DocumentAnalysisService.analysePages — the session', () => {
   it('fails as evidence-invalid, without retrying, when the document prints no total', async () => {
     const { service, generate, reply } = setup();
     const full = fullExtraction();
-    const { gross: _gross, ...totalsWithoutGross } = full.totals;
     generate
       .mockResolvedValueOnce(reply(triageAnswer()))
       .mockResolvedValueOnce(
-        reply(stripNulls({ ...full, totals: totalsWithoutGross })),
+        reply(toWire({ ...full, totals: { ...full.totals, gross: null } })),
       )
       .mockResolvedValueOnce(reply(classificationAnswer()));
 

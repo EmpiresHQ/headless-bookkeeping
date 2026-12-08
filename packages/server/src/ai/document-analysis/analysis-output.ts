@@ -243,6 +243,13 @@ export type DocumentExtractionOutput = z.infer<
 
 const wText = z.string().optional();
 const wAmount = z.number().int().optional();
+/**
+ * Always written, null when not printed. Left optional, the model also left
+ * out a printed date and number (it read "leave out" as license to skip the
+ * header), so the few facts every booking needs stay required keys.
+ */
+const always = z.string().nullable();
+const alwaysAmount = z.number().int().nullable();
 const wPage = z.number().int().min(1).optional();
 
 const partyWireSchema = z
@@ -259,20 +266,21 @@ const partyWireSchema = z
   .strict();
 
 /**
- * What the model sends in step 2. A field the document does not print is left
- * out, never written as null (the grammar has no null to offer).
+ * What the model sends in step 2. The header facts every booking needs are
+ * always written (null when not printed); any other field the document does
+ * not print is left out, and the grammar offers no null for it.
  */
 export const documentExtractionWireSchema = z
   .object({
     document_type: documentExtractionOutputSchema.shape.document_type,
-    document_number: wText,
-    issue_date: wText,
-    tax_point_date: wText,
+    document_number: always,
+    issue_date: always,
+    tax_point_date: always,
     due_date: wText,
-    currency: wText,
+    currency: always,
     order_reference: wText,
     original_invoice_number: wText,
-    vat_marking: wText,
+    vat_marking: always,
     seller: partyWireSchema,
     buyer: partyWireSchema,
     lines: z
@@ -296,8 +304,8 @@ export const documentExtractionWireSchema = z
     totals: z
       .object({
         net: wAmount,
-        vat: wAmount,
-        gross: wAmount,
+        vat: alwaysAmount,
+        gross: alwaysAmount,
         prepaid: wAmount,
         amount_due: wAmount,
         vat_breakdown: z

@@ -28,6 +28,17 @@ function walk(
   }
 }
 
+// Required, null when not printed: the facts every booking needs.
+const ALWAYS_WRITTEN = [
+  'document_number',
+  'issue_date',
+  'tax_point_date',
+  'currency',
+  'vat_marking',
+  'gross',
+  'vat',
+];
+
 // The schemas sent to the model as response_format.
 const schemas = {
   triage: documentTriageOutputSchema,
@@ -39,12 +50,17 @@ describe.each(Object.entries(schemas))(
   (_name, schema) => {
     const json = z.toJSONSchema(schema) as JsonSchema;
 
-    it('forbids extra properties and never offers null to the grammar', () => {
+    it('forbids extra properties and offers null only for always-written facts', () => {
       walk(json, (node, path) => {
-        expect({ path, nullable: node.type === 'null' }).toEqual({
-          path,
-          nullable: false,
-        });
+        const allowed = ALWAYS_WRITTEN.some((field) =>
+          path.includes(`.properties.${field}.`),
+        );
+        if (!allowed) {
+          expect({ path, nullable: node.type === 'null' }).toEqual({
+            path,
+            nullable: false,
+          });
+        }
         if (node.type !== 'object' || !node.properties) return;
         expect({ path, additional: node.additionalProperties }).toEqual({
           path,
@@ -159,28 +175,65 @@ describe('document extraction output', () => {
   });
 });
 
+const HEADER = {
+  document_number: null,
+  issue_date: null,
+  tax_point_date: null,
+  currency: null,
+  vat_marking: null,
+};
+
 describe('extraction wire answer', () => {
   it('lets the model leave out every field the document does not print', () => {
     const minimal = {
       document_type: 'receipt',
+      ...HEADER,
       seller: { name: 'ISD-BAR' },
       buyer: {},
       lines: [{ description: 'Coca Cola' }],
-      totals: { gross: 8000 },
+      totals: { gross: 8000, vat: null },
       payment: { status: 'paid' },
     };
     expect(documentExtractionWireSchema.safeParse(minimal).success).toBe(true);
   });
 
-  it('refuses a null: an absent value is a left-out key', () => {
+  it('requires the header facts, null when not printed', () => {
     expect(
       documentExtractionWireSchema.safeParse({
         document_type: 'receipt',
-        document_number: null,
         seller: {},
         buyer: {},
         lines: [],
-        totals: {},
+        totals: { gross: 1, vat: null },
+        payment: { status: 'unknown' },
+      }).success,
+    ).toBe(false);
+  });
+
+  it('accepts the same answer without the offending field (control)', () => {
+    expect(
+      documentExtractionWireSchema.safeParse({
+        document_type: 'receipt',
+        ...HEADER,
+        seller: {},
+        buyer: {},
+        lines: [],
+        totals: { gross: 1, vat: null },
+        payment: { status: 'unknown' },
+      }).success,
+    ).toBe(true);
+  });
+
+  it('refuses a null anywhere else: an absent value is a left-out key', () => {
+    expect(
+      documentExtractionWireSchema.safeParse({
+        document_type: 'receipt',
+        ...HEADER,
+        due_date: null,
+        seller: {},
+        buyer: {},
+        lines: [],
+        totals: { gross: 1, vat: null },
         payment: { status: 'unknown' },
       }).success,
     ).toBe(false);
@@ -193,8 +246,9 @@ describe('extraction wire answer', () => {
         seller: {},
         buyer: {},
         lines: [],
-        totals: {},
+        totals: { gross: 1, vat: null },
         payment: { status: 'unknown' },
+        ...HEADER,
         issues: [{ kind: 'missing', field: 'totals.net', message: 'm' }],
       }).success,
     ).toBe(false);
@@ -204,11 +258,12 @@ describe('extraction wire answer', () => {
     const out = normalizeExtraction(
       documentExtractionWireSchema.parse({
         document_type: 'receipt',
+        ...HEADER,
         issue_date: '2026-09-07',
         seller: { name: 'ISD-BAR', phone: '+355 4 2247353' },
         buyer: {},
         lines: [{ description: 'Coca Cola', quantity: 2, gross: 400, page: 1 }],
-        totals: { gross: 8000 },
+        totals: { gross: 8000, vat: null },
         payment: { status: 'paid' },
       }),
     );

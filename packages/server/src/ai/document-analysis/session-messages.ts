@@ -66,6 +66,7 @@ export function analysisSystemPrompt(
     '\n\nOUR ORGANIZATION (the books being kept): ' +
     `name="${org.name ?? 'unknown'}", VAT="${org.vatNumber ?? 'unknown'}", ` +
     `registry number="${org.registrationNumber ?? 'unknown'}", IBAN="${org.iban ?? 'unknown'}".` +
+    '\n\nAnswer every step with compact JSON on one line: no indentation, no line breaks.' +
     (categories.length
       ? '\n\nCATEGORIES (expense categories, key: label): ' +
         categories.map((c) => `${c.key}: ${c.label}`).join('; ') +
@@ -128,7 +129,8 @@ export const TRIAGE_STEP =
 
 export const EXTRACTION_STEP =
   'STEP: extraction. Read what the document states and copy values as printed. ' +
-  'Write only fields the document prints; leave a field out entirely when it is not printed. Never write null.\n' +
+  'Always write document_number, issue_date, tax_point_date, currency, vat_marking, totals.gross and totals.vat: the printed value, or null when it is not printed. ' +
+  'Every other field: write it only when the document prints it, otherwise leave it out (no null).\n' +
   '- document_type: as in the triage step. document_number: the number of THIS document (labelled e.g. No, Nr, #, Arve, Fat., Invoice), never an order or customer number.\n' +
   '- issue_date, tax_point_date (date of supply, if printed separately), due_date: YYYY-MM-DD.\n' +
   '- currency: ISO 4217 code, only if printed or shown by a symbol.\n' +
