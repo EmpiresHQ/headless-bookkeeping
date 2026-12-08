@@ -1,4 +1,6 @@
 import {
+  documentMessage,
+  rejectionMessage,
   analysisSystemPrompt,
   AnalysisOrgIdentity,
   assistantTurn,
@@ -133,5 +135,39 @@ describe('step prompts', () => {
     // conversation, so it refers back to it instead of repeating the classes.
     expect(EXTRACTION_STEP).toContain('as in the triage step');
     expect(EXTRACTION_STEP).not.toContain('not_business');
+  });
+});
+
+describe('documentMessage', () => {
+  it('sends a born-digital PDF as text, with its page count and separator', () => {
+    const message = documentMessage({
+      kind: 'text',
+      text: 'Invoice 1\n\n---\n\nTerms',
+      pageCount: 2,
+    });
+    expect(message.role).toBe('user');
+    expect(typeof message.content).toBe('string');
+    expect(message.content).toContain('2-page PDF');
+    expect(message.content).toContain('a line with ---');
+    expect(message.content).toMatch(/Invoice 1\n\n---\n\nTerms$/);
+  });
+
+  it('sends page images exactly as pagesMessage does', () => {
+    const pages = [
+      { buffer: Buffer.from('x'), mimeType: 'image/png' as const },
+    ];
+    expect(documentMessage({ kind: 'images', pages })).toEqual(
+      pagesMessage(pages),
+    );
+  });
+});
+
+describe('rejectionMessage', () => {
+  it('names the reason and asks for the whole answer again', () => {
+    const text = rejectionMessage(
+      'supplier_proposal.create_country: expected string',
+    );
+    expect(text).toContain('supplier_proposal.create_country');
+    expect(text).toContain('complete corrected JSON');
   });
 });

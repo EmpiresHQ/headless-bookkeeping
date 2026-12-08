@@ -6,15 +6,10 @@ import {
 } from './document-transcriber.port';
 import { LlmVisionTranscriber } from './llm-vision-transcriber';
 import { PdfTextExtractor } from './pdf-text-extractor';
+import { PAGE_TEXT_SEPARATOR } from './pdf-text-layer';
 import { PdfRasterizer } from './pdf-rasterizer';
 import { HeicDecoder, isHeicMagicBytes } from './heic-decoder';
 import { ImageScaler } from './image-scaler';
-
-/** A born-digital text layer shorter than this is treated as "no real text"
- *  (a scanned PDF whose only glyphs are noise) → OCR fallback. */
-const MIN_TEXT_CHARS = 16;
-/** Page separator in the concatenated OCR of a multi-page scanned PDF. */
-const PAGE_SEPARATOR = '\n\n---\n\n';
 
 /**
  * The Pass-1 engine, routed by MIME (ADR-0032). Born-digital PDFs are text-
@@ -89,14 +84,17 @@ export class MimeRoutingTranscriber extends DocumentTranscriber {
     };
   }
 
-  /** Digital PDF → text layer; scanned PDF → raster + per-page vision OCR. */
+  /**
+   * Born-digital PDF → its own text layer. Anything with a page that is a
+   * picture (a scan, with or without a scanner's hidden OCR text) → raster +
+   * per-page vision OCR: a scanner's text layer is a guess, not the document.
+   */
   private async transcribePdf(pdf: Buffer): Promise<OcrOutcome> {
-    const text = await this.pdfText.extract(pdf);
-    if (text.trim().length >= MIN_TEXT_CHARS) {
-      return { ok: true, markdown: text };
+    const layer = await this.pdfText.readTextLayer(pdf);
+    if (layer.kind === 'digital') {
+      return { ok: true, markdown: layer.text };
     }
 
-    // No usable text layer → scanned PDF. Rasterise and OCR each page.
     const pages = await this.rasterizer.toPngPages(pdf);
     if (pages.length === 0) {
       return {
@@ -124,6 +122,6 @@ export class MimeRoutingTranscriber extends DocumentTranscriber {
         }
       );
     }
-    return { ok: true, markdown: markdowns.join(PAGE_SEPARATOR) };
+    return { ok: true, markdown: markdowns.join(PAGE_TEXT_SEPARATOR) };
   }
 }

@@ -7,12 +7,13 @@ import { MAX_ISSUES, MAX_LINES } from './analysis-output';
  *
  *   system     analysisSystemPrompt()     same bytes for every document of
  *                                         the installation
- *   user       pagesMessage()             the page images, sent once
+ *   user       documentMessage()          the document, sent once: page
+ *                                         images, or a born-digital PDF's text
  *   user       step 1 — triage            ┐ each step is appended after the
  *   assistant  step 1 answer              │ previous step's answer, so a
  *   user       step 2 — extraction        │ request is the previous request
  *   assistant  step 2 answer              │ plus a suffix and the server can
- *   user       step 3 — classification    ┘ reuse the encoded pages
+ *   user       step 3 — classification    ┘ reuse the encoded document
  *
  * Every step restates what its fields mean: llama.cpp turns the JSON schema
  * into a grammar only, the model never reads the schema's descriptions.
@@ -23,6 +24,15 @@ export interface AnalysisPage {
   buffer: Buffer;
   mimeType: 'image/png' | 'image/jpeg';
 }
+
+/**
+ * What the session reads. A born-digital PDF's own text is exact and costs a
+ * fraction of the images; everything else (photos, scans, scans with a
+ * scanner's OCR layer) is read from the page images.
+ */
+export type AnalysisInput =
+  | { kind: 'images'; pages: AnalysisPage[] }
+  | { kind: 'text'; text: string; pageCount: number };
 
 export type SessionContentPart =
   | { type: 'text'; text: string }
@@ -57,6 +67,22 @@ export function analysisSystemPrompt(
   );
 }
 
+/** The document, sent once at the start of the session. */
+export function documentMessage(input: AnalysisInput): SessionMessage {
+  if (input.kind === 'text') {
+    return {
+      role: 'user',
+      content:
+        `The document: the text layer of a ${input.pageCount}-page PDF, ` +
+        "exactly as the issuer's software wrote it. Pages are separated by " +
+        'a line with ---.\n\n' +
+        input.text,
+    };
+  }
+  return pagesMessage(input.pages);
+}
+
+/** The page images, in order, as one user message. */
 /** The page images, in order, as one user message. */
 export function pagesMessage(pages: AnalysisPage[]): SessionMessage {
   return {
@@ -145,4 +171,14 @@ export function assistantTurn(answer: {
         ? answer.text
         : JSON.stringify(answer.object ?? null),
   };
+}
+
+/** Shown after a rejected answer, so the retry is not the same request. */
+export function rejectionMessage(reason: string): string {
+  return (
+    `That answer was rejected: ${reason}\n` +
+    'Reply again with the complete corrected JSON answer. Leave out an ' +
+    'optional object you cannot fill correctly instead of putting null in a ' +
+    'required field.'
+  );
 }

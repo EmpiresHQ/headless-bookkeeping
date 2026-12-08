@@ -14,7 +14,7 @@ import { ImageScaler } from './image-scaler';
 
 /**
  * OcrModule — provides OcrService (Pass 1) and binds the DocumentTranscriber
- * port to the mime-routing engine (ADR-0032): in-process pdf-parse text
+ * port to the mime-routing engine (ADR-0032): in-process pdf.js text
  * extraction for born-digital PDFs, external vision OCR (LiteLLM/dots.ocr) for
  * images and scanned PDFs (rasterised via poppler).
  *
@@ -37,6 +37,12 @@ import { ImageScaler } from './image-scaler';
     ImageScaler,
     { provide: DocumentTranscriber, useClass: MimeRoutingTranscriber },
   ],
-  exports: [OcrService, PdfRasterizer, HeicDecoder, ImageScaler],
+  exports: [
+    OcrService,
+    PdfRasterizer,
+    PdfTextExtractor,
+    HeicDecoder,
+    ImageScaler,
+  ],
 })
 export class OcrModule {}

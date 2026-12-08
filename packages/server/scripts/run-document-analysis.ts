@@ -85,9 +85,12 @@ function summary(r: TriageResult) {
 }
 
 function visionLine(out: DocumentAnalysisOutcome) {
-  const ms = out.trace.steps.map(
-    (s) => `${s.step}${s.rejected ? '✗' : ''}:${Math.round(s.ms / 1000)}s`,
-  );
+  const ms = [
+    `source:${out.trace.source ?? '-'}`,
+    ...out.trace.steps.map(
+      (s) => `${s.step}${s.rejected ? '✗' : ''}:${Math.round(s.ms / 1000)}s`,
+    ),
+  ];
   if (!out.ok)
     return {
       status: `FAILED ${out.category}: ${out.detail.slice(0, 160)}`,

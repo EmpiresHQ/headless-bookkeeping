@@ -37,13 +37,15 @@ import {
 } from './analysis-output';
 import { DocumentPagesService, PagesOutcome } from './document-pages.service';
 import {
+  AnalysisInput,
   AnalysisPage,
   EXTRACTION_STEP,
   SessionMessage,
   TRIAGE_STEP,
   assistantTurn,
   classificationStep,
-  pagesMessage,
+  documentMessage,
+  rejectionMessage,
 } from './session-messages';
 
 /** Attempts for the triage and extraction steps (classification has its own). */
@@ -66,6 +68,8 @@ export interface AnalysisStepTrace {
 }
 
 export interface AnalysisTrace {
+  /** What the session read; null when the document never got that far. */
+  source: AnalysisInput['kind'] | null;
   pages: number;
   steps: AnalysisStepTrace[];
 }
@@ -150,7 +154,15 @@ export class DocumentAnalysisService {
   }
 
   async analysePages(pages: AnalysisPage[]): Promise<DocumentAnalysisOutcome> {
-    const trace: AnalysisTrace = { pages: pages.length, steps: [] };
+    return this.analyseInput({ kind: 'images', pages });
+  }
+
+  async analyseInput(input: AnalysisInput): Promise<DocumentAnalysisOutcome> {
+    const trace: AnalysisTrace = {
+      source: input.kind,
+      pages: input.kind === 'images' ? input.pages.length : input.pageCount,
+      steps: [],
+    };
     const fail = (f: Omit<Failure, 'trace'>): Failure => ({ ...f, trace });
 
     const org = await this.organizations.getOrganization();
@@ -183,7 +195,10 @@ export class DocumentAnalysisService {
         trace.steps.push(entry);
         try {
           const response = await agent.generate(messages, {
-            structuredOutput: { schema },
+            // 'warn': a reply that misses the schema comes back as text and
+            // is judged by our own parse below, so it is a rejected attempt
+            // that is retried, not a thrown error that ends the step.
+            structuredOutput: { schema, errorStrategy: 'warn' },
             modelSettings: { temperature: 0, maxOutputTokens },
             abortSignal: signal,
           });
@@ -198,25 +213,39 @@ export class DocumentAnalysisService {
         }
       };
 
-    /** Run one step with bounded retries; a failed attempt is never appended. */
-    const step = async <T>(
+    /**
+     * Run one step with bounded retries. A rejected answer is shown back to
+     * the model with the reason, after the step's message: at temperature 0
+     * (and behind a response cache) the same request returns the same wrong
+     * answer. The correction is a suffix, so the cached prefix still holds,
+     * and only the accepted answer joins the session.
+     */
+    const step = async <T, R = T>(
       name: AnalysisStepName,
       message: string,
       schema: z.ZodType<T>,
-      maxOutputTokens: number,
-      session: SessionMessage[],
-      attempts = STEP_MAX_ATTEMPTS,
-    ): Promise<StepResult<T>> => {
+      opts: {
+        maxOutputTokens: number;
+        session: SessionMessage[];
+        attempts?: number;
+        /** Further checks on a schema-valid answer: a value, or why not. */
+        accept?: (
+          value: T,
+        ) => { ok: true; value: R } | { ok: false; reason: string };
+      },
+    ): Promise<StepResult<R>> => {
       let last: Omit<Failure, 'trace'> = {
         ok: false,
         category: 'invalid-output',
         detail: `No ${name} answer`,
       };
+      let correction: SessionMessage[] = [];
+      const attempts = opts.attempts ?? STEP_MAX_ATTEMPTS;
       for (let attempt = 1; attempt <= attempts; attempt++) {
         const out = await run(name, attempt)(
-          [...session, { role: 'user', content: message }],
+          [...opts.session, { role: 'user', content: message }, ...correction],
           schema,
-          maxOutputTokens,
+          opts.maxOutputTokens,
         );
         const entry = trace.steps[trace.steps.length - 1];
         if (out.signal.aborted) return { ok: false, failure: timeoutFailure() };
@@ -241,34 +270,45 @@ export class DocumentAnalysisService {
             },
           };
         }
-        const parsed = schema.safeParse(response.object);
-        if (!parsed.success) {
-          entry.rejected = parsed.error.message.slice(0, 500);
+        const parsed = schema.safeParse(
+          response.object ?? parseJsonText(response.text),
+        );
+        const accepted: { ok: true; value: R } | { ok: false; reason: string } =
+          !parsed.success
+            ? { ok: false, reason: zodIssues(parsed.error) }
+            : opts.accept
+              ? opts.accept(parsed.data)
+              : { ok: true, value: parsed.data as unknown as R };
+        if (!accepted.ok) {
+          entry.rejected = accepted.reason.slice(0, 500);
           last = {
             ok: false,
             category: 'invalid-output',
-            detail: `Invalid ${name} answer: ${parsed.error.message}`,
+            detail: `Invalid ${name} answer: ${accepted.reason}`,
           };
+          correction = [
+            assistantTurn(response),
+            { role: 'user', content: rejectionMessage(accepted.reason) },
+          ];
           continue;
         }
         return {
           ok: true,
-          value: parsed.data,
+          value: accepted.value,
           answer: assistantTurn(response),
         };
       }
       return { ok: false, failure: last };
     };
 
-    const session: SessionMessage[] = [pagesMessage(pages)];
+    const session: SessionMessage[] = [documentMessage(input)];
 
     // ── Step 1: triage → early exit ──────────────────────────────
     const triage = await step(
       'triage',
       TRIAGE_STEP,
       documentTriageOutputSchema,
-      TRIAGE_MAX_TOKENS,
-      session,
+      { maxOutputTokens: TRIAGE_MAX_TOKENS, session },
     );
     if (!triage.ok) return fail(triage.failure);
     session.push({ role: 'user', content: TRIAGE_STEP }, triage.answer);
@@ -288,8 +328,7 @@ export class DocumentAnalysisService {
       'extraction',
       EXTRACTION_STEP,
       documentExtractionOutputSchema,
-      EXTRACTION_MAX_TOKENS,
-      session,
+      { maxOutputTokens: EXTRACTION_MAX_TOKENS, session },
     );
     if (!extraction.ok) return fail(extraction.failure);
     session.push({ role: 'user', content: EXTRACTION_STEP }, extraction.answer);
@@ -342,60 +381,38 @@ export class DocumentAnalysisService {
       applicationData: { extractedEvidence: evidence, lookupContext: context },
       categoryKeys: stepInput.categoryKeys,
     });
-    let failure: Omit<Failure, 'trace'> = {
-      ok: false,
-      category: 'invalid-output',
-      detail: 'No classification',
-    };
-    for (let attempt = 1; attempt <= CLASSIFICATION_MAX_ATTEMPTS; attempt++) {
-      const answer = await step(
-        'classification',
-        message,
-        schema,
-        CLASSIFICATION_MAX_TOKENS,
-        session,
-        1,
-      );
-      if (!answer.ok) {
-        if (answer.failure.category !== 'invalid-output') {
-          return fail(answer.failure);
+    const answer = await step('classification', message, schema, {
+      maxOutputTokens: CLASSIFICATION_MAX_TOKENS,
+      session,
+      attempts: CLASSIFICATION_MAX_ATTEMPTS,
+      accept: ({ line_categories: lineCategories, ...triageShape }) => {
+        const parsed = parseClassificationOutput(triageShape);
+        if (!parsed.success) {
+          return { ok: false, reason: zodIssues(parsed.error) };
         }
-        failure = answer.failure;
-        continue;
-      }
-      const { line_categories: lineCategories, ...triageShape } = answer.value;
-      const parsed = parseClassificationOutput(triageShape);
-      if (!parsed.success) {
-        failure = {
-          ok: false,
-          category: 'invalid-output',
-          detail: parsed.error.message,
-        };
-        continue;
-      }
-      const result = parsed.data;
-      const invalid = reconcileClassification(result, evidence, context);
-      if (invalid) {
-        trace.steps[trace.steps.length - 1].rejected = invalid;
-        failure = { ok: false, category: 'invalid-output', detail: invalid };
-        continue;
-      }
-      return {
-        ok: true,
-        status: 'classified',
-        result,
-        enrichment: enrichmentFromContext(evidence, context),
-        triage: triage.value,
-        extraction: extracted,
-        lineCategories: result.kind === 'new_expense' ? lineCategories : [],
-        direction,
-        trace,
-      };
+        const invalid = reconcileClassification(parsed.data, evidence, context);
+        if (invalid) return { ok: false, reason: invalid };
+        return { ok: true, value: { result: parsed.data, lineCategories } };
+      },
+    });
+    if (!answer.ok) {
+      this.logger.warn(
+        `Document analysis classification failed: ${answer.failure.detail}`,
+      );
+      return fail(answer.failure);
     }
-    this.logger.warn(
-      `Document analysis classification failed: ${failure.detail}`,
-    );
-    return fail(failure);
+    const { result, lineCategories } = answer.value;
+    return {
+      ok: true,
+      status: 'classified',
+      result,
+      enrichment: enrichmentFromContext(evidence, context),
+      triage: triage.value,
+      extraction: extracted,
+      lineCategories: result.kind === 'new_expense' ? lineCategories : [],
+      direction,
+      trace,
+    };
   }
 
   private async analysePrepared(
@@ -406,10 +423,10 @@ export class DocumentAnalysisService {
         ok: false,
         category: 'pages-failed',
         detail: pages.detail,
-        trace: { pages: 0, steps: [] },
+        trace: { source: null, pages: 0, steps: [] },
       };
     }
-    return this.analysePages(pages.pages);
+    return this.analyseInput(pages.input);
   }
 
   /** Look the seller up by its VAT number, then by its registry number. */
@@ -503,4 +520,21 @@ export function evidenceFromExtraction(
             goodsVsServices: 'unknown',
           },
   };
+}
+
+/** A reply Mastra did not accept as the schema's object: its raw JSON. */
+function parseJsonText(text: unknown): unknown {
+  if (typeof text !== 'string') return undefined;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Zod issues as one line the model can act on: path and message. */
+function zodIssues(error: z.ZodError): string {
+  return error.issues
+    .map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`)
+    .join('; ');
 }

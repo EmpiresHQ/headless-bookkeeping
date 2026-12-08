@@ -6,10 +6,20 @@ import {
   VISION_RENDER_DPI,
 } from './document-pages.service';
 import { AnalysisPage } from './session-messages';
+import { PdfTextLayer } from '../../triage/pdf-text-layer';
 
 const images = () => {
   const documents = { getFile: jest.fn() };
   const rasterizer = { toPngPages: jest.fn() };
+  const pdfText = {
+    readTextLayer: jest.fn(
+      async (): Promise<PdfTextLayer> => ({
+        kind: 'scanned',
+        pageCount: 2,
+        reason: 'no-text',
+      }),
+    ),
+  };
   const heic = { toPng: jest.fn() };
   const scaler = {
     downscale: jest.fn(async (buffer: Buffer, mimeType: string) => ({
@@ -20,15 +30,17 @@ const images = () => {
   const service = new DocumentPagesService(
     documents as never,
     rasterizer as never,
+    pdfText as never,
     heic as never,
     scaler as never,
   );
-  return { service, documents, rasterizer, heic, scaler };
+  return { service, documents, rasterizer, pdfText, heic, scaler };
 };
 
 const pagesOf = (outcome: PagesOutcome): AnalysisPage[] => {
   if (!outcome.ok) throw new Error(`expected pages, got ${outcome.reason}`);
-  return outcome.pages;
+  if (outcome.input.kind !== 'images') throw new Error('expected images');
+  return outcome.input.pages;
 };
 
 const reasonOf = (outcome: PagesOutcome): string => {
@@ -39,6 +51,67 @@ const reasonOf = (outcome: PagesOutcome): string => {
 const page = (tag: string) => Buffer.from(`page-${tag}`);
 
 describe('DocumentPagesService.pagesOf — PDF', () => {
+  it('sends a born-digital PDF as its own text, without rendering it', async () => {
+    const { service, rasterizer, pdfText } = images();
+    pdfText.readTextLayer.mockResolvedValue({
+      kind: 'digital',
+      text: 'Invoice 7',
+      pageCount: 1,
+    });
+
+    const outcome = await service.pagesOf(
+      Buffer.from('pdf'),
+      'application/pdf',
+    );
+
+    expect(outcome).toEqual({
+      ok: true,
+      input: { kind: 'text', text: 'Invoice 7', pageCount: 1 },
+    });
+    expect(pdfText.readTextLayer).toHaveBeenCalledWith(Buffer.from('pdf'), {
+      maxPages: MAX_ANALYSIS_PAGES,
+    });
+    expect(rasterizer.toPngPages).not.toHaveBeenCalled();
+  });
+
+  it('refuses a long born-digital PDF from its page count alone', async () => {
+    const { service, rasterizer, pdfText } = images();
+    pdfText.readTextLayer.mockResolvedValue({
+      kind: 'digital',
+      text: 'terms',
+      pageCount: MAX_ANALYSIS_PAGES + 1,
+    });
+
+    expect(
+      reasonOf(await service.pagesOf(Buffer.from('pdf'), 'application/pdf')),
+    ).toBe('too-many-pages');
+    expect(rasterizer.toPngPages).not.toHaveBeenCalled();
+  });
+
+  it('renders a scan even when a scanner left a text layer on it', async () => {
+    const { service, rasterizer, pdfText } = images();
+    pdfText.readTextLayer.mockResolvedValue({
+      kind: 'scanned',
+      pageCount: 1,
+      reason: 'picture-pages',
+    });
+    rasterizer.toPngPages.mockResolvedValue([page('1')]);
+
+    expect(
+      pagesOf(await service.pagesOf(Buffer.from('pdf'), 'application/pdf')),
+    ).toEqual([{ buffer: page('1'), mimeType: 'image/png' }]);
+  });
+
+  it('still tries to render a PDF that pdf.js cannot open', async () => {
+    const { service, rasterizer, pdfText } = images();
+    pdfText.readTextLayer.mockResolvedValue({ kind: 'unreadable' });
+    rasterizer.toPngPages.mockResolvedValue([page('1')]);
+
+    expect(
+      pagesOf(await service.pagesOf(Buffer.from('pdf'), 'application/pdf')),
+    ).toHaveLength(1);
+  });
+
   it('renders every page at the vision DPI, asking for one page past the limit', async () => {
     const { service, rasterizer } = images();
     rasterizer.toPngPages.mockResolvedValue([page('1'), page('2')]);

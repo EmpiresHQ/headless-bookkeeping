@@ -2,7 +2,12 @@ import {
   DocumentAnalysisOutcome,
   DocumentAnalysisService,
 } from './document-analysis.service';
-import { EXTRACTION_STEP, TRIAGE_STEP, pagesMessage } from './session-messages';
+import {
+  EXTRACTION_STEP,
+  SessionMessage,
+  TRIAGE_STEP,
+  pagesMessage,
+} from './session-messages';
 
 const ORG = {
   name: 'Override OÜ',
@@ -242,6 +247,85 @@ describe('DocumentAnalysisService.analysePages — the session', () => {
     expect(generate).toHaveBeenCalledTimes(2);
   });
 
+  it('retries a classification reply Mastra did not accept as the schema', async () => {
+    const { service, generate, reply } = setup();
+    const unaccepted = classificationAnswer({
+      supplier_proposal: {
+        mode: 'create',
+        create_name: 'ISD-BAR',
+        create_country: null,
+      },
+    });
+    generate
+      .mockResolvedValueOnce(reply(triageAnswer()))
+      .mockResolvedValueOnce(reply(extractionAnswer()))
+      // errorStrategy 'warn': no object, the raw reply only.
+      .mockResolvedValueOnce({
+        ...reply(unaccepted),
+        object: undefined,
+      })
+      .mockResolvedValueOnce(reply(classificationAnswer()));
+
+    const outcome = classified(await service.analysePages(PAGES));
+
+    const attempts = outcome.trace.steps.filter(
+      (s) => s.step === 'classification',
+    );
+    expect(attempts).toHaveLength(2);
+    expect(attempts[0].rejected).toContain('create_country');
+    expect(generate.mock.calls[2][1]).toMatchObject({
+      structuredOutput: { errorStrategy: 'warn' },
+    });
+    // The retry shows the rejected answer and why, after the step message;
+    // the request is otherwise the first attempt's, so its prefix is cached.
+    const first = generate.mock.calls[2][0] as SessionMessage[];
+    const retry = generate.mock.calls[3][0] as SessionMessage[];
+    expect(retry.slice(0, first.length)).toEqual(first);
+    expect(retry).toHaveLength(first.length + 2);
+    expect(retry[first.length]).toMatchObject({ role: 'assistant' });
+    expect(retry[first.length + 1].content).toContain(
+      'supplier_proposal.create_country',
+    );
+  });
+
+  it('shows a reconciliation rejection back to the model on the retry', async () => {
+    const { service, generate, reply } = setup();
+    generate
+      .mockResolvedValueOnce(reply(triageAnswer()))
+      .mockResolvedValueOnce(reply(extractionAnswer()))
+      .mockResolvedValue(reply(classificationAnswer({ kind: 'new_income' })));
+
+    const outcome = failure(await service.analysePages(PAGES));
+
+    expect(outcome.category).toBe('invalid-output');
+    expect(generate).toHaveBeenCalledTimes(2 + 3);
+    const last = generate.mock.calls[4][0] as SessionMessage[];
+    expect(String(last[last.length - 1].content)).toMatch(
+      /^That answer was rejected/,
+    );
+  });
+
+  it('reads a born-digital text input without any image', async () => {
+    const { service, generate, reply } = setup();
+    generate
+      .mockResolvedValueOnce(reply(triageAnswer()))
+      .mockResolvedValueOnce(reply(extractionAnswer()))
+      .mockResolvedValueOnce(reply(classificationAnswer()));
+
+    const outcome = classified(
+      await service.analyseInput({
+        kind: 'text',
+        text: 'Invoice QXXLW4HY-0005',
+        pageCount: 1,
+      }),
+    );
+
+    expect(outcome.trace).toMatchObject({ source: 'text', pages: 1 });
+    const first = (generate.mock.calls[0][0] as { content: unknown }[])[0];
+    expect(typeof first.content).toBe('string');
+    expect(first.content).toContain('Invoice QXXLW4HY-0005');
+  });
+
   it('classifies our own document as an outgoing invoice without a supplier lookup', async () => {
     const { service, mastra, generate, reply } = setup();
     generate
@@ -264,7 +348,7 @@ describe('DocumentAnalysisService.analysePages — the session', () => {
     expect(mastra.resolveSupplierContext).not.toHaveBeenCalled();
   });
 
-  it('retries a classification the reconciliation rejects and keeps it out of the conversation', async () => {
+  it('retries a classification the reconciliation rejects, with the reason as a suffix', async () => {
     const { service, generate, reply } = setup();
     generate
       .mockResolvedValueOnce(reply(triageAnswer()))
@@ -289,7 +373,10 @@ describe('DocumentAnalysisService.analysePages — the session', () => {
     expect(outcome.trace.steps[2].rejected).toBe(
       'Model proposed an existing supplier without a deterministic match',
     );
-    expect(generate.mock.calls[3][0]).toHaveLength(6);
+    const retry = generate.mock.calls[3][0] as SessionMessage[];
+    expect(retry.slice(0, 6)).toEqual(generate.mock.calls[2][0]);
+    expect(retry).toHaveLength(8);
+    expect(String(retry[7].content)).toContain('deterministic match');
   });
 
   it('fails with context-failed when the supplier lookup throws', async () => {

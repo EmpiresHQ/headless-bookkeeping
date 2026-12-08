@@ -1,12 +1,11 @@
-import { execFileSync } from 'node:child_process';
-import { join } from 'node:path';
+import { PdfTextExtractor } from './pdf-text-extractor';
 import {
   canonicalLabelValueLines,
   withCanonicalLabelValueView,
 } from '../intake/label-value-view';
 
 /**
- * REAL-PDF layout regression (issue #405) — pdf-parse is NOT mocked here.
+ * REAL-PDF layout regression (issue #405) — pdf.js is NOT mocked here.
  *
  * The synthetic fixture reproduces the production defect mechanically: the
  * supplier's generator draws each field's value and label as ONE PDF text
@@ -14,20 +13,7 @@ import {
  * glued item `5001799762Arve number:`. The plain reconstruction keeps the
  * glue (raw OCR evidence is preserved), and the canonical label/value view
  * consumed by Pass-2 re-associates each value with its own label.
- *
- * pdf.js misbehaves under the jest module loader ("bad XRef entry"), so the
- * extraction runs in a plain-Node child process against the ACTUAL
- * PdfTextExtractor source (see test/pdf-text-extraction-runner.cjs).
  */
-
-/** The self-locating runner: packages/server/test/pdf-text-extraction-runner.cjs. */
-const RUNNER = join(
-  __dirname,
-  '..',
-  '..',
-  'test',
-  'pdf-text-extraction-runner.cjs',
-);
 
 /** Build a minimal one-page PDF whose content stream draws the given runs. */
 function buildPdf(
@@ -134,19 +120,17 @@ function columnarInvoicePdf(): Buffer {
   ]);
 }
 
-/** Run the ACTUAL extractor over a PDF, in a plain-Node child process. */
-function extractViaRunner(pdf: Buffer): string {
-  return JSON.parse(
-    execFileSync(process.execPath, [RUNNER, pdf.toString('base64')], {
-      encoding: 'utf8',
-    }),
-  ) as string;
+/** Run the real extractor over a PDF; the fixture is born-digital. */
+async function extractText(pdf: Buffer): Promise<string> {
+  const layer = await new PdfTextExtractor().readTextLayer(pdf);
+  if (layer.kind !== 'digital') throw new Error(`not digital: ${layer.kind}`);
+  return layer.text;
 }
 
 describe('PdfTextExtractor + canonical label/value view (issue #405)', () => {
   let raw: string;
-  beforeAll(() => {
-    raw = extractViaRunner(columnarInvoicePdf());
+  beforeAll(async () => {
+    raw = await extractText(columnarInvoicePdf());
   });
 
   it('reconstructs the glued value-before-label runs (raw evidence)', () => {
