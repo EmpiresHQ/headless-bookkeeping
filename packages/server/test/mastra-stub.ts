@@ -25,6 +25,7 @@ interface AgentConfig {
   instructions?: unknown;
   tools?: unknown;
   model?: unknown;
+  defaultOptions?: unknown;
 }
 
 interface LibSQLStoreConfig {
@@ -48,6 +49,7 @@ export class Agent {
   instructions: unknown;
   tools: unknown;
   model: unknown;
+  defaultOptions: unknown;
 
   constructor(config: AgentConfig) {
     this.id = config.id;
@@ -55,6 +57,7 @@ export class Agent {
     this.instructions = config.instructions;
     this.tools = config.tools;
     this.model = config.model;
+    this.defaultOptions = config.defaultOptions;
   }
 
   /**

@@ -106,6 +106,20 @@ export class AgentConfigService {
   }
 }
 
+/**
+ * Default options for every Agent built on an AgentModel. Mastra (≥1.8x)
+ * otherwise sends an OpenAI-compatible model's structured output in OpenAI
+ * strict mode, rewriting the JSON schema for it: `pattern`, `minItems` and
+ * `format` are dropped (a pattern becomes a description) and every optional
+ * property becomes required. llama.cpp compiles the schema into a grammar and
+ * enforces those constraints; without them the model emits `""` country codes
+ * and empty arrays that the Zod schema then rejects. Non-strict keeps the
+ * schema as Zod wrote it.
+ */
+export const AGENT_DEFAULT_OPTIONS = {
+  providerOptions: { openaiCompatible: { strictJsonSchema: false } },
+};
+
 /** An Agent's `model`: a gateway id, or a model aimed at the configured endpoint. */
 export type AgentModel =
   | string

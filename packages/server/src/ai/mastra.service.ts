@@ -4,7 +4,10 @@ import { EntitiesService } from '../entities/entities.service';
 import { ExpensesService } from '../expenses/expenses.service';
 import { PluginLoader } from '../plugins/plugin-loader.service';
 import { OrganizationService } from '../organization/organization.service';
-import { AgentConfigService } from './agent-config.service';
+import {
+  AGENT_DEFAULT_OPTIONS,
+  AgentConfigService,
+} from './agent-config.service';
 import { CategoryService } from '../categories/category.service';
 import {
   withCategoryList,
@@ -120,6 +123,7 @@ export class MastraService {
       name: 'Triage Relevance Agent',
       instructions: base + orgIdentity + '\n\n' + RELEVANCE_GATE_CONTRACT,
       model,
+      defaultOptions: AGENT_DEFAULT_OPTIONS,
     });
   }
 
@@ -145,6 +149,7 @@ export class MastraService {
       name: 'Triage Enrichment Agent',
       instructions: finalInstructions + '\n\n' + EVIDENCE_CONTRACT,
       model,
+      defaultOptions: AGENT_DEFAULT_OPTIONS,
     });
   }
 
@@ -172,6 +177,7 @@ export class MastraService {
       instructions:
         finalInstructions + '\n\n' + CLASSIFICATION_CONTEXT_CONTRACT,
       model,
+      defaultOptions: AGENT_DEFAULT_OPTIONS,
     });
   }
 
@@ -187,6 +193,7 @@ export class MastraService {
       name: 'Bank Mapping Agent',
       instructions,
       model,
+      defaultOptions: AGENT_DEFAULT_OPTIONS,
     });
   }
 }
