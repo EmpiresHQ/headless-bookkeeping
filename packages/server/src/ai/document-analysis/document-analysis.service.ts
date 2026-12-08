@@ -41,6 +41,12 @@ import {
   registrationKey,
 } from './classification-assembly';
 import {
+  linesTotalMismatch,
+  reportsTotalsContradiction,
+  totalsMismatchReason,
+  withTotalsContradiction,
+} from './totals-check';
+import {
   AnalysisInput,
   AnalysisPage,
   EXTRACTION_STEP,
@@ -235,6 +241,7 @@ export class DocumentAnalysisService {
         /** Further checks on a schema-valid answer: a value, or why not. */
         accept?: (
           value: T,
+          attempt: { last: boolean },
         ) => { ok: true; value: R } | { ok: false; reason: string };
       },
     ): Promise<StepResult<R>> => {
@@ -290,7 +297,7 @@ export class DocumentAnalysisService {
           !parsed.success
             ? { ok: false, reason: zodIssues(parsed.error) }
             : opts.accept
-              ? opts.accept(parsed.data)
+              ? opts.accept(parsed.data, { last: attempt === attempts })
               : { ok: true, value: parsed.data as unknown as R };
         if (!accepted.ok) {
           entry.rejected = accepted.reason.slice(0, 500);
@@ -344,7 +351,18 @@ export class DocumentAnalysisService {
       {
         maxOutputTokens: EXTRACTION_MAX_TOKENS,
         session,
-        accept: (wire) => ({ ok: true, value: normalizeExtraction(wire) }),
+        accept: (wire, { last }) => {
+          const x = normalizeExtraction(wire);
+          const mismatch = linesTotalMismatch(x);
+          if (!mismatch || reportsTotalsContradiction(x)) {
+            return { ok: true, value: x };
+          }
+          // Re-read while attempts remain; then the mismatch stands as an issue.
+          if (!last) {
+            return { ok: false, reason: totalsMismatchReason(mismatch) };
+          }
+          return { ok: true, value: withTotalsContradiction(x, mismatch) };
+        },
       },
     );
     if (!extraction.ok) return fail(extraction.failure);
@@ -448,7 +466,11 @@ export class DocumentAnalysisService {
             : 'the document prints no total to book',
       });
     }
-    const { result, lineCategories } = answer.value;
+    const { lineCategories } = answer.value;
+    // Totals that disagree with the lines are not booked unseen.
+    const result = reportsTotalsContradiction(extracted)
+      ? { ...answer.value.result, confidence: 0 }
+      : answer.value.result;
     return {
       ok: true,
       status: 'classified',

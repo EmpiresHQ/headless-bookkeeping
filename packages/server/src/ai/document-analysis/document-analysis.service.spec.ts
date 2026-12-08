@@ -206,6 +206,46 @@ describe('DocumentAnalysisService.analysePages — the session', () => {
     });
   });
 
+  it('sends the extraction back once when the lines do not add up to the total', async () => {
+    const { service, generate, reply } = setup();
+    const off = fullExtraction();
+    off.totals.gross = 20000;
+    generate
+      .mockResolvedValueOnce(reply(triageAnswer()))
+      .mockResolvedValueOnce(reply(toWire(off)))
+      .mockResolvedValueOnce(reply(extractionAnswer()))
+      .mockResolvedValueOnce(reply(classificationAnswer()));
+
+    const outcome = classified(await service.analysePages(PAGES));
+
+    const retry = generate.mock.calls[2][0] as SessionMessage[];
+    expect(String(retry[retry.length - 1].content)).toContain(
+      'add up to 18468, but totals.gross is 20000',
+    );
+    expect(outcome.extraction.issues).toEqual([]);
+    expect(outcome.result.confidence).toBe(0.9);
+  });
+
+  it('keeps a mismatch that survives the re-read as an issue and books nothing unseen', async () => {
+    const { service, generate, reply } = setup();
+    const off = fullExtraction();
+    off.totals.gross = 20000;
+    off.totals.amount_due = 20000;
+    generate
+      .mockResolvedValueOnce(reply(triageAnswer()))
+      .mockResolvedValueOnce(reply(toWire(off)))
+      .mockResolvedValueOnce(reply(toWire(off)))
+      .mockResolvedValueOnce(reply(classificationAnswer()));
+
+    const outcome = classified(await service.analysePages(PAGES));
+
+    expect(outcome.extraction.issues).toEqual([
+      expect.objectContaining({ kind: 'contradictory', field: 'totals.gross' }),
+    ]);
+    expect(outcome.result.gross_amount).toBe(20000);
+    expect(outcome.result.confidence).toBe(0);
+  });
+
   it('looks the seller up by VAT number, then by registry number when unmatched', async () => {
     const { service, mastra, generate, reply } = setup();
     generate
