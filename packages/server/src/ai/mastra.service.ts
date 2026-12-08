@@ -221,6 +221,7 @@ export class MastraService {
         iban: org.iban,
       }),
       model,
+      defaultOptions: AGENT_DEFAULT_OPTIONS,
     });
   }
 
