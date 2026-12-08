@@ -4,7 +4,7 @@ import { triageResultSchema, Pass2Enrichment } from '../triage/types';
 // ISO 3166-1 alpha-2 identifiers, source: michaelwittig/node-i18n-iso-countries codes.json.
 // A closed enum prevents a region (EU) or arbitrary two-letter string from
 // satisfying a schema that asks for a country. Missing evidence remains null.
-const COUNTRY_CODES = [
+export const COUNTRY_CODES = [
   'AD',
   'AE',
   'AF',

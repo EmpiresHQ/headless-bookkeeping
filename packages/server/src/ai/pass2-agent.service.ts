@@ -7,7 +7,6 @@ import {
   CLASSIFICATION_MAX_ATTEMPTS,
   EVIDENCE_MAX_ATTEMPTS,
 } from './generation-limits';
-import { normalizeIdentifier } from '../entities/identifier-normalization';
 import { withCanonicalLabelValueView } from '../intake/label-value-view';
 import {
   classificationPrompt,
@@ -20,6 +19,7 @@ import {
 } from './triage-context';
 import { Injectable, Logger } from '@nestjs/common';
 import { MastraService } from './mastra.service';
+import { reconcileClassification } from './classification-reconciliation';
 import {
   triageResultSchema,
   TriageResult,
@@ -41,13 +41,13 @@ function gateRejectedResult(): TriageResult {
   });
 }
 
-function isModelRefusal(finishReason: unknown): boolean {
+export function isModelRefusal(finishReason: unknown): boolean {
   // Mastra tripwire is a processor abort, including timeouts and invalid JSON.
   // Only the provider's explicit content filter is evidence of refusal.
   return finishReason === 'content-filter';
 }
 
-function timeoutFailure(): Pass2Failure {
+export function timeoutFailure(): Pass2Failure {
   return {
     ok: false,
     category: 'timeout',
@@ -56,7 +56,7 @@ function timeoutFailure(): Pass2Failure {
   };
 }
 
-function processorFailure(response: {
+export function processorFailure(response: {
   finishReason?: unknown;
   tripwire?: { reason?: string };
 }): Pass2Failure | undefined {
@@ -369,93 +369,10 @@ export class Pass2AgentService {
           continue;
         }
         const result = parsed.data;
-        if (result.kind === 'not_a_document') {
-          // Non-accounting files carry no actionable accounting proposals,
-          // even when the model fills optional fields from document text.
-          result.gross_amount = 0;
-          result.vat_amount = 0;
-          result.category = '';
-          delete result.supplier_proposal;
-          delete result.customer_proposal;
-        }
-
-        if (result.kind === 'new_expense') {
-          if (evidence.kind !== 'new_expense') {
-            failure = {
-              ok: false,
-              category: 'invalid-output',
-              detail: 'Expense classification has no purchase evidence context',
-            };
-            continue;
-          }
-          // Database IDs never originate from the final model response. Keep
-          // observed identity from extraction for downstream contradiction checks.
-          if (context.supplier.resolution === 'matched') {
-            const proposal = result.supplier_proposal;
-            const finalKey =
-              proposal?.mode === 'match'
-                ? proposal.observed_registration_key
-                : proposal?.create_registration_key;
-            const finalCountry =
-              proposal?.mode === 'match'
-                ? proposal.observed_country
-                : proposal?.create_country;
-            if (
-              (finalKey &&
-                normalizeIdentifier('registration_key', finalKey) !==
-                  normalizeIdentifier(
-                    'registration_key',
-                    evidence.evidence.registrationKey ?? '',
-                  )) ||
-              (finalCountry && finalCountry !== context.supplier.country)
-            ) {
-              failure = {
-                ok: false,
-                category: 'invalid-output',
-                detail:
-                  'Final supplier evidence contradicts deterministic lookup',
-              };
-              continue;
-            }
-            result.supplier_proposal = {
-              mode: 'match',
-              match_entity_id: context.supplier.matchEntityId,
-              observed_country: evidence.evidence.country,
-              observed_registration_key: evidence.evidence.registrationKey,
-            };
-          } else if (result.supplier_proposal?.mode === 'match') {
-            failure = {
-              ok: false,
-              category: 'invalid-output',
-              detail:
-                'Model proposed an existing supplier without a deterministic match',
-            };
-            continue;
-          } else if (result.supplier_proposal?.mode === 'create') {
-            const proposal = result.supplier_proposal;
-            const observed = evidence.evidence;
-            const proposedKey = normalizeIdentifier(
-              'registration_key',
-              proposal.create_registration_key ?? '',
-            );
-            const observedKey = normalizeIdentifier(
-              'registration_key',
-              observed.registrationKey ?? '',
-            );
-            if (
-              proposedKey !== observedKey ||
-              !observed.country ||
-              proposal.create_country !== observed.country
-            ) {
-              failure = {
-                ok: false,
-                category: 'invalid-output',
-                detail:
-                  'New supplier identifiers contradict extracted evidence',
-              };
-              continue;
-            }
-          }
+        const invalid = reconcileClassification(result, evidence, context);
+        if (invalid) {
+          failure = { ok: false, category: 'invalid-output', detail: invalid };
+          continue;
         }
         return { ok: true, result, enrichment };
       } catch (error) {

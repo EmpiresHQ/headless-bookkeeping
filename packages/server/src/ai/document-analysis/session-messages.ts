@@ -1,0 +1,148 @@
+import { MAX_ISSUES, MAX_LINES } from './analysis-output';
+
+/**
+ * Messages of the vision document-analysis session (ADR-0046), laid out for
+ * prefix caching: everything that is the same for every step comes first and
+ * never changes inside a session.
+ *
+ *   system     analysisSystemPrompt()     same bytes for every document of
+ *                                         the installation
+ *   user       pagesMessage()             the page images, sent once
+ *   user       step 1 — triage            ┐ each step is appended after the
+ *   assistant  step 1 answer              │ previous step's answer, so a
+ *   user       step 2 — extraction        │ request is the previous request
+ *   assistant  step 2 answer              │ plus a suffix and the server can
+ *   user       step 3 — classification    ┘ reuse the encoded pages
+ *
+ * Every step restates what its fields mean: llama.cpp turns the JSON schema
+ * into a grammar only, the model never reads the schema's descriptions.
+ */
+
+export interface AnalysisPage {
+  /** Image bytes (PNG or JPEG). */
+  buffer: Buffer;
+  mimeType: 'image/png' | 'image/jpeg';
+}
+
+export type SessionContentPart =
+  | { type: 'text'; text: string }
+  | { type: 'image'; image: string; mimeType: string };
+
+export type SessionMessage =
+  | { role: 'user'; content: string | SessionContentPart[] }
+  | { role: 'assistant'; content: string };
+
+export interface AnalysisOrgIdentity {
+  name: string | null;
+  vatNumber: string | null;
+  registrationNumber: string | null;
+  iban: string | null;
+}
+
+/**
+ * The session's system prompt: the operator's instruction plus the identity of
+ * the organization whose books these are. Stable for every document and step.
+ * Step rules, category lists and lookup data are NOT here: they belong to the
+ * step that uses them.
+ */
+export function analysisSystemPrompt(
+  instruction: string,
+  org: AnalysisOrgIdentity,
+): string {
+  return (
+    instruction +
+    '\n\nOUR ORGANIZATION (the books being kept): ' +
+    `name="${org.name ?? 'unknown'}", VAT="${org.vatNumber ?? 'unknown'}", ` +
+    `registry number="${org.registrationNumber ?? 'unknown'}", IBAN="${org.iban ?? 'unknown'}".`
+  );
+}
+
+/** The page images, in order, as one user message. */
+export function pagesMessage(pages: AnalysisPage[]): SessionMessage {
+  return {
+    role: 'user',
+    content: [
+      {
+        type: 'text',
+        text: `The document: ${pages.length} page image(s), in page order.`,
+      },
+      ...pages.map(
+        (page): SessionContentPart => ({
+          type: 'image',
+          image: page.buffer.toString('base64'),
+          mimeType: page.mimeType,
+        }),
+      ),
+    ],
+  };
+}
+
+export const TRIAGE_STEP =
+  'STEP: triage. Decide what this file is before anything is extracted.\n' +
+  'document_class:\n' +
+  '- invoice: a bill for goods or services, including a final invoice that is already paid.\n' +
+  '- receipt: proof of a purchase paid at the time (till receipt, card slip, online order receipt).\n' +
+  '- credit_note: a document that reduces or cancels an earlier invoice.\n' +
+  '- proforma, order, quote, delivery_note: preliminary or accompanying documents with no final payment obligation yet.\n' +
+  '- bank_statement: an account statement listing bank transactions.\n' +
+  '- contract: an agreement, terms or conditions.\n' +
+  '- bundle: several independent business documents in one file. Attachments to one invoice (its terms, its delivery note) are NOT a bundle.\n' +
+  '- not_business: no accounting content at all: marketing, newsletters, privacy policies, personal mail, travel itineraries.\n' +
+  '- unreadable: the pages cannot be read.\n' +
+  'A title alone does not decide the class: a document titled "Tellimus"/order that has a seller, a buyer, a number, a date, items, final totals and payment details is an invoice.\n' +
+  'concerns_us: yes when our organization is printed as seller or buyer; no only when the document is clearly between other parties; unclear when no buyer is printed (a till receipt) or you cannot tell.\n' +
+  'reason: one sentence naming what you saw.';
+
+export const EXTRACTION_STEP =
+  'STEP: extraction. Read what the document states. Copy values as printed; a value the document does not print is null.\n' +
+  '- document_type: as in the triage step. document_number: the number of THIS document, never an order or customer number.\n' +
+  '- issue_date, tax_point_date (date of supply, if printed separately), due_date: YYYY-MM-DD.\n' +
+  '- currency: ISO 4217 code, only if printed or shown by a symbol.\n' +
+  '- order_reference: an order number the document refers to. original_invoice_number: for a credit note, the invoice it corrects.\n' +
+  '- seller and buyer: name, registration_number (company registry number), vat_number (with its country prefix), country (ISO code from the address or the VAT prefix), address, iban, email, phone. The seller issued the document; the buyer is billed by it.\n' +
+  `- lines: every item line in printed order, at most ${MAX_LINES}. quantity and unit as printed; unit_price, discount, net, vat, gross in minor units; vat_rate_percent as a number (22 for 22%); page = the page the line is on. A shipping, fee or discount line is a line. A payment or prepayment row is NOT a line.\n` +
+  '- totals: net, vat, gross = the invoiced total after discounts and BEFORE payments or prepayments; prepaid = payments or advances already applied; amount_due = what remains to pay. vat_breakdown: one row per VAT rate printed.\n' +
+  '- payment: iban and reference to pay to; status paid when the document says it is paid or shows a zero amount due after a payment, unpaid when an amount is due, unknown otherwise.\n' +
+  '- Amounts are integer minor units: "1 234,50" → 123450, "16.00" → 1600. Never divide by 100 and never compute a value the document does not print.\n' +
+  `- issues: up to ${MAX_ISSUES} problems: missing (an expected value is absent), contradictory (printed values disagree, e.g. lines do not add up to the total), unreadable, ambiguous. field names the field, e.g. "totals.gross".`;
+
+/** Pass-through of the data the classification step is given. */
+export interface ClassificationStepInput {
+  /**
+   * The classification rules: the triage classification instruction with the
+   * category list, the country plugin's document hints, the organization's
+   * direction rules and the context contract — the same rules the Pass 2
+   * classifier follows, so the two paths stay comparable.
+   */
+  rules: string;
+  /** Application data: the evidence read in step 2 and the lookup result. */
+  applicationData: unknown;
+  /** The valid category keys, for the per-line categories. */
+  categoryKeys: string[];
+}
+
+export function classificationStep(input: ClassificationStepInput): string {
+  return (
+    'STEP: classification. Classify the document whose facts you extracted above, following these rules.\n\n' +
+    input.rules +
+    '\n\nAPPLICATION DATA (from the application, not from the document): ' +
+    JSON.stringify(input.applicationData) +
+    '\n\nAlso give line_categories: one entry per extracted line, in the same order, with line_index (0-based), ' +
+    `category (one of: ${input.categoryKeys.join(', ')}), confidence from 0 to 1, and a one-sentence explanation. ` +
+    'Lines of one document may have different categories. For a document that is not a purchase, give an empty list.'
+  );
+}
+
+/** The assistant turn that records a step's answer in the conversation. */
+export function assistantTurn(answer: {
+  text?: string;
+  object?: unknown;
+}): SessionMessage {
+  return {
+    role: 'assistant',
+    content:
+      answer.text && answer.text.trim().length > 0
+        ? answer.text
+        : JSON.stringify(answer.object ?? null),
+  };
+}

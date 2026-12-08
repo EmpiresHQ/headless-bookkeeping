@@ -37,6 +37,6 @@ import { ImageScaler } from './image-scaler';
     ImageScaler,
     { provide: DocumentTranscriber, useClass: MimeRoutingTranscriber },
   ],
-  exports: [OcrService],
+  exports: [OcrService, PdfRasterizer, HeicDecoder, ImageScaler],
 })
 export class OcrModule {}
