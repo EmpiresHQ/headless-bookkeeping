@@ -45,7 +45,7 @@ import { AuditLogService } from '../audit-log/audit-log.service';
  *
  * `RUN_LLM_EVALS=1` un-skips the suite; `AI_MODEL`/`AI_BASE_URL`/`AI_API_KEY`
  * are read below and seeded into the `setting` table so
- * `AgentConfigService.resolveModelConfig` (which the real `MastraService`
+ * `AgentConfigService.resolveAgentModel` (which the real `MastraService`
  * agents call) resolves to a reachable inference endpoint instead of the
  * bootstrap default. Without a reachable endpoint the suite will still run
  * (it is no longer skipped) but every case will fail/time out — that failure
@@ -134,7 +134,7 @@ run('Pass-2 classification evals (EE)', () => {
     // Seed model/inference settings from the operator's environment.
     // RUN_LLM_EVALS=1 implies the operator ALSO set AI_MODEL/AI_BASE_URL/
     // AI_API_KEY — these are read here (not hardcoded) so
-    // AgentConfigService.resolveModelConfig resolves to a real, reachable
+    // AgentConfigService.resolveAgentModel resolves to a real, reachable
     // endpoint rather than the bootstrap DEFAULT_MODEL, which is why this
     // suite is env-gated in the first place.
     const now = Math.floor(Date.now() / 1000);

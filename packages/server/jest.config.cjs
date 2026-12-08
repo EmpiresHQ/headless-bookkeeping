@@ -13,6 +13,10 @@ module.exports = {
     '^@mastra/core/agent$': '<rootDir>/test/mastra-stub.ts',
     '^@mastra/core/workflows$': '<rootDir>/test/mastra-stub.ts',
     '^@mastra/libsql$': '<rootDir>/test/mastra-stub.ts',
+    // @mastra/core's CJS bundle requires zod's ESM-only locale file (Node 22+
+    // loads it; Jest's CJS runtime cannot). zod ships a CJS twin next to it.
+    '^zod/v4/locales/(.*)\\.js$':
+      '<rootDir>/../../node_modules/zod/v4/locales/$1.cjs',
   },
   collectCoverageFrom: ['src/**/*.(t|j)s'],
   coverageDirectory: 'coverage',

@@ -1,7 +1,10 @@
 // src/interaction/router/intent-classifier.service.ts
 import { Injectable } from '@nestjs/common';
 import { Agent } from '@mastra/core/agent';
-import { AgentConfigService } from '../../ai/agent-config.service';
+import {
+  AGENT_DEFAULT_OPTIONS,
+  AgentConfigService,
+} from '../../ai/agent-config.service';
 import { routedIntentSchema, mapToRoutedIntent } from './routed-intent.schema';
 import { RoutedIntent } from './types';
 
@@ -19,13 +22,14 @@ export class IntentClassifierService {
    */
   async buildAgent(): Promise<Agent> {
     const { instructions } = await this.config.resolve('intent_classifier');
-    const model = await this.config.resolveModelConfig('intent_classifier');
+    const model = await this.config.resolveAgentModel('intent_classifier');
     return new Agent({
       id: 'intent-classifier',
       name: 'Intent Classifier',
       instructions,
       model,
       tools: {},
+      defaultOptions: AGENT_DEFAULT_OPTIONS,
     });
   }
 
