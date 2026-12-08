@@ -15,21 +15,24 @@ export const classificationOutputSchema = triageResultSchema.extend({
 });
 
 export function parseClassificationOutput(input: unknown) {
-  if (
-    typeof input === 'object' &&
-    input !== null &&
-    'kind' in input &&
-    input.kind === 'not_a_document'
-  ) {
-    // Only an explicit non-booking decision has inapplicable accounting fields.
-    // Missing/invalid dates and counterparties on purchases/sales stay errors.
-    const normalized = { ...input } as Record<string, unknown>;
-    if (normalized.tax_point_date === null) normalized.tax_point_date = '';
-    if (normalized.supplier_proposal === null)
-      delete normalized.supplier_proposal;
-    if (normalized.customer_proposal === null)
-      delete normalized.customer_proposal;
-    return triageResultSchema.safeParse(normalized);
+  if (typeof input !== 'object' || input === null) {
+    return triageResultSchema.safeParse(input);
   }
-  return triageResultSchema.safeParse(input);
+  const normalized = { ...input } as Record<string, unknown>;
+  // A null counterparty proposal is "none" for every kind: an expense has no
+  // customer_proposal, an outgoing invoice no supplier_proposal. The transport
+  // schema permits null; the booking contract wants the key absent.
+  if (normalized.supplier_proposal === null)
+    delete normalized.supplier_proposal;
+  if (normalized.customer_proposal === null)
+    delete normalized.customer_proposal;
+  if (
+    normalized.kind === 'not_a_document' &&
+    normalized.tax_point_date === null
+  ) {
+    // Only an explicit non-booking decision has no accounting date. Missing
+    // dates on purchases/sales stay errors.
+    normalized.tax_point_date = '';
+  }
+  return triageResultSchema.safeParse(normalized);
 }

@@ -65,6 +65,16 @@ describe('sellerIsOrganization', () => {
   it('does not recognize anything when the organization has no identifiers', () => {
     expect(sellerIsOrganization(party(), noOrg)).toBe(false);
   });
+
+  it('never matches two blank identifiers', () => {
+    expect(
+      sellerIsOrganization(party({ vat_number: '   ' }), {
+        vat_registration_number: ' ',
+        registry_code: null,
+        iban: null,
+      }),
+    ).toBe(false);
+  });
 });
 
 /** The valid extraction fixture of analysis-output.spec.ts, seller overridable. */
@@ -159,6 +169,15 @@ describe('evidenceFromExtraction', () => {
   it('falls back to the registry number when the seller prints no VAT number', () => {
     const evidence = evidenceFromExtraction(
       extraction({ ...openAiSeller, vat_number: null }),
+      'incoming',
+    );
+
+    expect(evidence.evidence.registrationKey).toBe('123');
+  });
+
+  it('ignores a whitespace-only VAT number in favour of the registry number', () => {
+    const evidence = evidenceFromExtraction(
+      extraction({ ...openAiSeller, vat_number: '  ' }),
       'incoming',
     );
 
