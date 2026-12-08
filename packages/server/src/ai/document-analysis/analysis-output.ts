@@ -292,10 +292,11 @@ export const documentExtractionWireSchema = z
             unit: wText,
             unit_price: wAmount,
             discount: wAmount,
-            net: wAmount,
             vat_rate_percent: z.number().optional(),
             vat: wAmount,
-            gross: wAmount,
+            // Left optional, the model dropped printed line amounts too.
+            net: alwaysAmount,
+            gross: alwaysAmount,
             page: wPage,
           })
           .strict(),

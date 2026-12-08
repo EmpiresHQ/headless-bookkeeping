@@ -42,6 +42,7 @@ const stripNulls = (value: unknown): unknown => {
 /** Wire form: no nulls, except the always-written header facts. */
 const toWire = (
   full: Record<string, unknown> & {
+    lines: unknown[];
     totals: { gross: number | null; vat: number | null };
   },
 ) => {
@@ -57,6 +58,13 @@ const toWire = (
   ] as const) {
     wire[key] = full[key];
   }
+  wire.lines = (full.lines as { net: unknown; gross: unknown }[]).map(
+    (line, i) => ({
+      ...(wire.lines as object[])[i],
+      net: line.net,
+      gross: line.gross,
+    }),
+  );
   wire.totals.gross = full.totals.gross;
   wire.totals.vat = full.totals.vat;
   return wire;

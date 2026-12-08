@@ -129,7 +129,7 @@ export const TRIAGE_STEP =
 
 export const EXTRACTION_STEP =
   'STEP: extraction. Read what the document states and copy values as printed. ' +
-  'Always write document_number, issue_date, tax_point_date, currency, vat_marking, totals.gross and totals.vat: the printed value, or null when it is not printed. ' +
+  "Always write document_number, issue_date, tax_point_date, currency, vat_marking, totals.gross, totals.vat, and each line's net and gross: the printed value, or null when it is not printed. " +
   'Every other field: write it only when the document prints it, otherwise leave it out (no null).\n' +
   '- document_type: as in the triage step. document_number: the number of THIS document (labelled e.g. No, Nr, #, Arve, Fat., Invoice), never an order or customer number.\n' +
   '- issue_date, tax_point_date (date of supply, if printed separately), due_date: YYYY-MM-DD.\n' +
@@ -137,7 +137,7 @@ export const EXTRACTION_STEP =
   '- order_reference: an order number the document refers to. original_invoice_number: for a credit note, the invoice it corrects.\n' +
   '- vat_marking: a VAT note exactly as printed (e.g. "Reverse charge", "VAT exempt under Article 132", "Käibemaksuta").\n' +
   '- seller and buyer: name, registration_number (company registry number), vat_number (with its country prefix), country (ISO code from the address or the VAT prefix), address, iban, email, phone. The seller issued the document; the buyer is billed by it. Write {} for a party that is not printed.\n' +
-  `- lines: every item line in printed order, at most ${MAX_LINES}: description, page, and only the printed ones of quantity, unit, unit_price, discount, net, vat_rate_percent (22 for 22%), vat, gross. A shipping, fee or discount line is a line. A payment or prepayment row is NOT a line.\n` +
+  `- lines: every item line in printed order, at most ${MAX_LINES}: description, page, net and gross (each null when the line does not print it), and the printed ones of quantity, unit, unit_price, discount, vat_rate_percent (22 for 22%), vat. A shipping, fee or discount line is a line. A payment or prepayment row is NOT a line.\n` +
   '- totals: net, vat, gross = the invoiced total after discounts and BEFORE payments or prepayments; prepaid = payments or advances already applied; amount_due = what remains to pay; vat_breakdown: one row per VAT rate printed.\n' +
   '- payment: iban and reference to pay to; status paid when the document says it is paid or shows a zero amount due after a payment, unpaid when an amount is due, unknown otherwise.\n' +
   '- Amounts are integer minor units: "1 234,50" → 123450, "16.00" → 1600. Never divide by 100 and never compute a value the document does not print.\n' +

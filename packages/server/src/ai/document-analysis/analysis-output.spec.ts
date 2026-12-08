@@ -37,6 +37,7 @@ const ALWAYS_WRITTEN = [
   'vat_marking',
   'gross',
   'vat',
+  'net',
 ];
 
 // The schemas sent to the model as response_format.
@@ -190,7 +191,7 @@ describe('extraction wire answer', () => {
       ...HEADER,
       seller: { name: 'ISD-BAR' },
       buyer: {},
-      lines: [{ description: 'Coca Cola' }],
+      lines: [{ description: 'Coca Cola', net: null, gross: 400 }],
       totals: { gross: 8000, vat: null },
       payment: { status: 'paid' },
     };
@@ -262,7 +263,15 @@ describe('extraction wire answer', () => {
         issue_date: '2026-09-07',
         seller: { name: 'ISD-BAR', phone: '+355 4 2247353' },
         buyer: {},
-        lines: [{ description: 'Coca Cola', quantity: 2, gross: 400, page: 1 }],
+        lines: [
+          {
+            description: 'Coca Cola',
+            quantity: 2,
+            net: null,
+            gross: 400,
+            page: 1,
+          },
+        ],
         totals: { gross: 8000, vat: null },
         payment: { status: 'paid' },
       }),
