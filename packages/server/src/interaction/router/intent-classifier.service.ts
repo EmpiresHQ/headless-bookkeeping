@@ -1,7 +1,10 @@
 // src/interaction/router/intent-classifier.service.ts
 import { Injectable } from '@nestjs/common';
 import { Agent } from '@mastra/core/agent';
-import { AgentConfigService } from '../../ai/agent-config.service';
+import {
+  AGENT_DEFAULT_OPTIONS,
+  AgentConfigService,
+} from '../../ai/agent-config.service';
 import { routedIntentSchema, mapToRoutedIntent } from './routed-intent.schema';
 import { RoutedIntent } from './types';
 
@@ -26,6 +29,7 @@ export class IntentClassifierService {
       instructions,
       model,
       tools: {},
+      defaultOptions: AGENT_DEFAULT_OPTIONS,
     });
   }
 
