@@ -127,18 +127,19 @@ export const TRIAGE_STEP =
   'reason: one sentence naming what you saw.';
 
 export const EXTRACTION_STEP =
-  'STEP: extraction. Read what the document states. Copy values as printed; a value the document does not print is null.\n' +
-  '- document_type: as in the triage step. document_number: the number of THIS document, never an order or customer number.\n' +
+  'STEP: extraction. Read what the document states and copy values as printed. ' +
+  'Write only fields the document prints; leave a field out entirely when it is not printed. Never write null.\n' +
+  '- document_type: as in the triage step. document_number: the number of THIS document (labelled e.g. No, Nr, #, Arve, Fat., Invoice), never an order or customer number.\n' +
   '- issue_date, tax_point_date (date of supply, if printed separately), due_date: YYYY-MM-DD.\n' +
   '- currency: ISO 4217 code, only if printed or shown by a symbol.\n' +
   '- order_reference: an order number the document refers to. original_invoice_number: for a credit note, the invoice it corrects.\n' +
-  '- vat_marking: a VAT note exactly as printed (e.g. "Reverse charge", "VAT exempt under Article 132", "Käibemaksuta"); null if none.\n' +
-  '- seller and buyer: name, registration_number (company registry number), vat_number (with its country prefix), country (ISO code from the address or the VAT prefix), address, iban, email, phone. The seller issued the document; the buyer is billed by it.\n' +
-  `- lines: every item line in printed order, at most ${MAX_LINES}. quantity and unit as printed; unit_price, discount, net, vat, gross in minor units; vat_rate_percent as a number (22 for 22%); page = the page the line is on. A shipping, fee or discount line is a line. A payment or prepayment row is NOT a line.\n` +
-  '- totals: net, vat, gross = the invoiced total after discounts and BEFORE payments or prepayments; prepaid = payments or advances already applied; amount_due = what remains to pay. vat_breakdown: one row per VAT rate printed.\n' +
+  '- vat_marking: a VAT note exactly as printed (e.g. "Reverse charge", "VAT exempt under Article 132", "Käibemaksuta").\n' +
+  '- seller and buyer: name, registration_number (company registry number), vat_number (with its country prefix), country (ISO code from the address or the VAT prefix), address, iban, email, phone. The seller issued the document; the buyer is billed by it. Write {} for a party that is not printed.\n' +
+  `- lines: every item line in printed order, at most ${MAX_LINES}: description, page, and only the printed ones of quantity, unit, unit_price, discount, net, vat_rate_percent (22 for 22%), vat, gross. A shipping, fee or discount line is a line. A payment or prepayment row is NOT a line.\n` +
+  '- totals: net, vat, gross = the invoiced total after discounts and BEFORE payments or prepayments; prepaid = payments or advances already applied; amount_due = what remains to pay; vat_breakdown: one row per VAT rate printed.\n' +
   '- payment: iban and reference to pay to; status paid when the document says it is paid or shows a zero amount due after a payment, unpaid when an amount is due, unknown otherwise.\n' +
   '- Amounts are integer minor units: "1 234,50" → 123450, "16.00" → 1600. Never divide by 100 and never compute a value the document does not print.\n' +
-  `- issues: up to ${MAX_ISSUES} problems: missing (an expected value is absent), contradictory (printed values disagree, e.g. lines do not add up to the total), unreadable, ambiguous. field names the field, e.g. "totals.gross".`;
+  `- issues: up to ${MAX_ISSUES} problems you SEE, not fields that are simply absent: contradictory (printed values disagree, e.g. lines do not add up to the total, or two totals in different currencies), unreadable (printed but cannot be read), ambiguous (printed but could mean two things). field names the field, e.g. "totals.gross". Leave issues out when there are none.`;
 
 /** Pass-through of the data the classification step is given. */
 export interface ClassificationStepInput {

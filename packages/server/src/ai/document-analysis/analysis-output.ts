@@ -10,14 +10,17 @@ import { COUNTRY_CODES } from '../triage-context';
  *   user    step 1 — triage          → DocumentTriageOutput      (early exit)
  *   user    step 2 — extraction      → DocumentExtractionOutput
  *           (read-only lookup tools)
- *   user    step 3 — classification  → LineClassificationOutput
+ *   user    step 3 — classification  → classification-assembly.ts
  *
- * These are TRANSPORT schemas: what the model may emit and the SDK validates
- * before returning. They are written for grammar-constrained decoding
- * (llama.cpp `response_format: json_schema`) and strict structured output:
+ * They are written for grammar-constrained decoding (llama.cpp
+ * `response_format: json_schema`):
  *
- * - every property is required; "the document does not state it" is `null`,
- *   never a missing key or an invented value;
+ * - the extraction is sent as a WIRE schema whose optional fields are left
+ *   out when the document does not print them: a key the grammar forces is a
+ *   key the model must spend tokens on, and a 10-field line or an 8-field
+ *   party of nulls costs a CPU model seconds each. normalizeExtraction() then
+ *   fills every absent field with null, so the application reads the full
+ *   shape (documentExtractionOutputSchema);
  * - no regex patterns or string formats — dates and currencies are plain
  *   strings here and are validated by the application afterwards; a country
  *   is an enum of ISO codes, because the supplier lookup compares codes and
@@ -169,7 +172,7 @@ export const vatBreakdownSchema = z
 
 export const issueSchema = z
   .object({
-    kind: z.enum(['missing', 'contradictory', 'unreadable', 'ambiguous']),
+    kind: z.enum(['contradictory', 'unreadable', 'ambiguous']),
     field: z
       .string()
       .describe('Dotted path of the affected field, e.g. totals.gross'),
@@ -236,55 +239,163 @@ export type DocumentExtractionOutput = z.infer<
   typeof documentExtractionOutputSchema
 >;
 
-// ── Step 3: classification — what the model infers, per line ───────────────
+// ── Step 2 on the wire: only what the document prints ──────────────────────
+
+const wText = z.string().optional();
+const wAmount = z.number().int().optional();
+const wPage = z.number().int().min(1).optional();
+
+const partyWireSchema = z
+  .object({
+    name: wText,
+    registration_number: wText,
+    vat_number: wText,
+    country: z.enum(COUNTRY_CODES).optional(),
+    address: wText,
+    iban: wText,
+    email: wText,
+    phone: wText,
+  })
+  .strict();
 
 /**
- * Built per request from the active country plugin's Category keys, so the
- * grammar itself rejects an invented Category. The schema travels as
- * `response_format`, not as prompt text, so a different key list does not
- * break the cached prefix.
+ * What the model sends in step 2. A field the document does not print is left
+ * out, never written as null (the grammar has no null to offer).
  */
-export function buildLineClassificationOutputSchema(
-  categoryKeys: readonly [string, ...string[]],
-) {
-  return z
-    .object({
-      supplier: z
-        .object({
-          resolution: z
-            .enum(['matched', 'new', 'unknown'])
-            .describe('matched only when a lookup tool returned this supplier'),
-          matched_entity_id: z
-            .number()
-            .int()
-            .positive()
-            .nullable()
-            .describe(
-              'Copied from a lookup tool result in THIS session; never guessed',
-            ),
-          reason: z.string().max(300),
-        })
-        .strict(),
-      lines: z
-        .array(
-          z
-            .object({
-              line_index: z
-                .number()
-                .int()
-                .min(0)
-                .describe('0-based index into the extracted lines'),
-              category: z.enum(categoryKeys),
-              confidence: z.number().min(0).max(1),
-              explanation: z.string().max(300),
-            })
-            .strict(),
-        )
-        .max(MAX_LINES),
-      issues: z.array(issueSchema).max(MAX_ISSUES),
-    })
-    .strict();
-}
-export type LineClassificationOutput = z.infer<
-  ReturnType<typeof buildLineClassificationOutputSchema>
+export const documentExtractionWireSchema = z
+  .object({
+    document_type: documentExtractionOutputSchema.shape.document_type,
+    document_number: wText,
+    issue_date: wText,
+    tax_point_date: wText,
+    due_date: wText,
+    currency: wText,
+    order_reference: wText,
+    original_invoice_number: wText,
+    vat_marking: wText,
+    seller: partyWireSchema,
+    buyer: partyWireSchema,
+    lines: z
+      .array(
+        z
+          .object({
+            description: z.string(),
+            quantity: z.number().optional(),
+            unit: wText,
+            unit_price: wAmount,
+            discount: wAmount,
+            net: wAmount,
+            vat_rate_percent: z.number().optional(),
+            vat: wAmount,
+            gross: wAmount,
+            page: wPage,
+          })
+          .strict(),
+      )
+      .max(MAX_LINES),
+    totals: z
+      .object({
+        net: wAmount,
+        vat: wAmount,
+        gross: wAmount,
+        prepaid: wAmount,
+        amount_due: wAmount,
+        vat_breakdown: z
+          .array(
+            z
+              .object({ rate_percent: z.number(), net: wAmount, vat: wAmount })
+              .strict(),
+          )
+          .max(10)
+          .optional(),
+      })
+      .strict(),
+    payment: z
+      .object({
+        iban: wText,
+        reference: wText,
+        status: z.enum(['paid', 'unpaid', 'unknown']),
+      })
+      .strict(),
+    issues: z
+      .array(
+        z
+          .object({
+            kind: issueSchema.shape.kind,
+            field: z.string(),
+            message: z.string().max(300),
+            page: wPage,
+          })
+          .strict(),
+      )
+      .max(MAX_ISSUES)
+      .optional(),
+  })
+  .strict();
+export type DocumentExtractionWire = z.infer<
+  typeof documentExtractionWireSchema
 >;
+
+const orNull = <T>(value: T | undefined): T | null => value ?? null;
+
+function normalizeParty(p: DocumentExtractionWire['seller']): Party {
+  return {
+    name: orNull(p.name),
+    registration_number: orNull(p.registration_number),
+    vat_number: orNull(p.vat_number),
+    country: orNull(p.country),
+    address: orNull(p.address),
+    iban: orNull(p.iban),
+    email: orNull(p.email),
+    phone: orNull(p.phone),
+  };
+}
+
+/** The wire answer in the application's full shape: absent → null. */
+export function normalizeExtraction(
+  w: DocumentExtractionWire,
+): DocumentExtractionOutput {
+  return {
+    document_type: w.document_type,
+    document_number: orNull(w.document_number),
+    issue_date: orNull(w.issue_date),
+    tax_point_date: orNull(w.tax_point_date),
+    due_date: orNull(w.due_date),
+    currency: orNull(w.currency),
+    order_reference: orNull(w.order_reference),
+    original_invoice_number: orNull(w.original_invoice_number),
+    vat_marking: orNull(w.vat_marking),
+    seller: normalizeParty(w.seller),
+    buyer: normalizeParty(w.buyer),
+    lines: w.lines.map((l) => ({
+      description: l.description,
+      quantity: orNull(l.quantity),
+      unit: orNull(l.unit),
+      unit_price: orNull(l.unit_price),
+      discount: orNull(l.discount),
+      net: orNull(l.net),
+      vat_rate_percent: orNull(l.vat_rate_percent),
+      vat: orNull(l.vat),
+      gross: orNull(l.gross),
+      page: orNull(l.page),
+    })),
+    totals: {
+      net: orNull(w.totals.net),
+      vat: orNull(w.totals.vat),
+      gross: orNull(w.totals.gross),
+      prepaid: orNull(w.totals.prepaid),
+      amount_due: orNull(w.totals.amount_due),
+      vat_breakdown: (w.totals.vat_breakdown ?? []).map((b) => ({
+        rate_percent: b.rate_percent,
+        net: orNull(b.net),
+        vat: orNull(b.vat),
+      })),
+    },
+    payment: {
+      iban: orNull(w.payment.iban),
+      reference: orNull(w.payment.reference),
+      status: w.payment.status,
+    },
+    issues: (w.issues ?? []).map((i) => ({ ...i, page: orNull(i.page) })),
+  };
+}

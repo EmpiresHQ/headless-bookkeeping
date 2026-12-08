@@ -26,7 +26,8 @@ import {
   DocumentTriageOutput,
   EarlyExitReason,
   Party,
-  documentExtractionOutputSchema,
+  documentExtractionWireSchema,
+  normalizeExtraction,
   documentTriageOutputSchema,
   earlyExit,
 } from './analysis-output';
@@ -68,6 +69,8 @@ export interface AnalysisStepTrace {
   usage: unknown;
   /** Why this attempt was not accepted; absent when it was. */
   rejected?: string;
+  /** The model's reply text as sent, for reading what it spent tokens on. */
+  output?: string;
 }
 
 export interface AnalysisTrace {
@@ -205,6 +208,7 @@ export class DocumentAnalysisService {
           entry.ms = Date.now() - started;
           entry.finishReason = (response.finishReason as string) ?? null;
           entry.usage = response.usage ?? null;
+          if (typeof response.text === 'string') entry.output = response.text;
           return { response, signal };
         } catch (error) {
           entry.ms = Date.now() - started;
@@ -336,8 +340,12 @@ export class DocumentAnalysisService {
     const extraction = await step(
       'extraction',
       EXTRACTION_STEP,
-      documentExtractionOutputSchema,
-      { maxOutputTokens: EXTRACTION_MAX_TOKENS, session },
+      documentExtractionWireSchema,
+      {
+        maxOutputTokens: EXTRACTION_MAX_TOKENS,
+        session,
+        accept: (wire) => ({ ok: true, value: normalizeExtraction(wire) }),
+      },
     );
     if (!extraction.ok) return fail(extraction.failure);
     session.push({ role: 'user', content: EXTRACTION_STEP }, extraction.answer);
@@ -565,7 +573,17 @@ function parseJsonText(text: unknown): unknown {
 
 /** Zod issues as one line the model can act on: path and message. */
 function zodIssues(error: z.ZodError): string {
-  return error.issues
-    .map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`)
-    .join('; ');
+  const issues = error.issues.slice(0, MAX_REPORTED_ISSUES).map((i) => {
+    const path = i.path.join('.') || '(root)';
+    // An enum issue lists every option (≈250 country codes): the model sees
+    // the allowed values in the grammar anyway, the list only costs tokens.
+    const message =
+      i.code === 'invalid_value' ? 'not one of the allowed values' : i.message;
+    return `${path}: ${message.slice(0, 160)}`;
+  });
+  const more = error.issues.length - issues.length;
+  return issues.join('; ') + (more > 0 ? `; and ${more} more` : '');
 }
+
+/** Problems named in one rejection message, so it stays a short suffix. */
+const MAX_REPORTED_ISSUES = 8;

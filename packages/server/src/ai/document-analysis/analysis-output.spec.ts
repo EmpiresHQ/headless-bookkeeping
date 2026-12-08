@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import {
-  buildLineClassificationOutputSchema,
   DocumentClass,
   documentExtractionOutputSchema,
+  documentExtractionWireSchema,
+  normalizeExtraction,
   documentTriageOutputSchema,
   earlyExit,
   MAX_LINES,
@@ -27,10 +28,10 @@ function walk(
   }
 }
 
+// The schemas sent to the model as response_format.
 const schemas = {
   triage: documentTriageOutputSchema,
-  extraction: documentExtractionOutputSchema,
-  classification: buildLineClassificationOutputSchema(['software', 'other']),
+  extraction: documentExtractionWireSchema,
 };
 
 describe.each(Object.entries(schemas))(
@@ -38,17 +39,13 @@ describe.each(Object.entries(schemas))(
   (_name, schema) => {
     const json = z.toJSONSchema(schema) as JsonSchema;
 
-    it('requires every property and forbids extra ones (null, never a missing key)', () => {
+    it('forbids extra properties and never offers null to the grammar', () => {
       walk(json, (node, path) => {
-        if (node.type !== 'object' || !node.properties) return;
-        const keys = Object.keys(node.properties as object).sort();
-        expect({
+        expect({ path, nullable: node.type === 'null' }).toEqual({
           path,
-          required: [...((node.required as string[]) ?? [])].sort(),
-        }).toEqual({
-          path,
-          required: keys,
+          nullable: false,
         });
+        if (node.type !== 'object' || !node.properties) return;
         expect({ path, additional: node.additionalProperties }).toEqual({
           path,
           additional: false,
@@ -162,42 +159,77 @@ describe('document extraction output', () => {
   });
 });
 
-describe('line classification output', () => {
-  const schema = buildLineClassificationOutputSchema(['software', 'other']);
-  const answer = {
-    supplier: {
-      resolution: 'new',
-      matched_entity_id: null,
-      reason: 'No lookup hit',
-    },
-    lines: [
-      {
-        line_index: 0,
-        category: 'software',
-        confidence: 0.9,
-        explanation: 'SaaS',
-      },
-    ],
-    issues: [],
-  };
-
-  it('accepts a Category from the supplied list', () => {
-    expect(schema.parse(answer)).toEqual(answer);
+describe('extraction wire answer', () => {
+  it('lets the model leave out every field the document does not print', () => {
+    const minimal = {
+      document_type: 'receipt',
+      seller: { name: 'ISD-BAR' },
+      buyer: {},
+      lines: [{ description: 'Coca Cola' }],
+      totals: { gross: 8000 },
+      payment: { status: 'paid' },
+    };
+    expect(documentExtractionWireSchema.safeParse(minimal).success).toBe(true);
   });
 
-  it('rejects an invented Category at the schema level', () => {
+  it('refuses a null: an absent value is a left-out key', () => {
     expect(
-      schema.safeParse({
-        ...answer,
-        lines: [{ ...answer.lines[0], category: 'it_equipment' }],
+      documentExtractionWireSchema.safeParse({
+        document_type: 'receipt',
+        document_number: null,
+        seller: {},
+        buyer: {},
+        lines: [],
+        totals: {},
+        payment: { status: 'unknown' },
       }).success,
     ).toBe(false);
   });
 
-  it('keeps the Category list in the schema, not in the prompt', () => {
-    const json = JSON.stringify(z.toJSONSchema(schema));
-    expect(json).toContain('"software"');
-    expect(json).toContain('"other"');
+  it('no longer has a "missing" issue: absent fields are read from the nulls', () => {
+    expect(
+      documentExtractionWireSchema.safeParse({
+        document_type: 'receipt',
+        seller: {},
+        buyer: {},
+        lines: [],
+        totals: {},
+        payment: { status: 'unknown' },
+        issues: [{ kind: 'missing', field: 'totals.net', message: 'm' }],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('normalizes to the full shape, absent → null', () => {
+    const out = normalizeExtraction(
+      documentExtractionWireSchema.parse({
+        document_type: 'receipt',
+        issue_date: '2026-09-07',
+        seller: { name: 'ISD-BAR', phone: '+355 4 2247353' },
+        buyer: {},
+        lines: [{ description: 'Coca Cola', quantity: 2, gross: 400, page: 1 }],
+        totals: { gross: 8000 },
+        payment: { status: 'paid' },
+      }),
+    );
+    expect(documentExtractionOutputSchema.parse(out)).toEqual(out);
+    expect(out).toMatchObject({
+      document_number: null,
+      currency: null,
+      seller: { name: 'ISD-BAR', vat_number: null, country: null },
+      buyer: { name: null },
+      lines: [
+        {
+          description: 'Coca Cola',
+          quantity: 2,
+          gross: 400,
+          vat: null,
+          page: 1,
+        },
+      ],
+      totals: { gross: 8000, net: null, vat_breakdown: [] },
+      issues: [],
+    });
   });
 });
 

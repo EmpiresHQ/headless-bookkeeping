@@ -26,7 +26,23 @@ const triageAnswer = (p: Record<string, unknown> = {}) => ({
   ...p,
 });
 
-const extractionAnswer = (seller: Record<string, unknown> = {}) => ({
+/** The model's wire answer leaves out what is not printed: no nulls. */
+const stripNulls = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(stripNulls);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(([, v]) => v !== null)
+        .map(([k, v]) => [k, stripNulls(v)]),
+    );
+  }
+  return value;
+};
+
+const extractionAnswer = (seller: Record<string, unknown> = {}) =>
+  stripNulls(fullExtraction(seller)) as Record<string, unknown>;
+
+const fullExtraction = (seller: Record<string, unknown> = {}) => ({
   document_type: 'invoice',
   document_number: 'INV-1',
   issue_date: '2026-10-30',
@@ -322,6 +338,23 @@ describe('DocumentAnalysisService.analysePages — the session', () => {
     expect(mastra.resolveSupplierContext).not.toHaveBeenCalled();
   });
 
+  it('keeps a rejection short: no list of allowed enum values', async () => {
+    const { service, generate, reply } = setup();
+    generate
+      .mockResolvedValueOnce(reply(triageAnswer()))
+      .mockResolvedValueOnce(reply(extractionAnswer({ country: 'Ireland' })))
+      .mockResolvedValueOnce(reply(extractionAnswer()))
+      .mockResolvedValueOnce(reply(classificationAnswer()));
+
+    const outcome = classified(await service.analysePages(PAGES));
+
+    expect(outcome.trace.steps[1].rejected).toBe(
+      'seller.country: not one of the allowed values',
+    );
+    const retry = generate.mock.calls[2][0] as SessionMessage[];
+    expect(String(retry[retry.length - 1].content).length).toBeLessThan(400);
+  });
+
   it('asks again, with the reason, when a purchase gets no category', async () => {
     const { service, generate, reply } = setup();
     generate
@@ -368,11 +401,12 @@ describe('DocumentAnalysisService.analysePages — the session', () => {
 
   it('fails as evidence-invalid, without retrying, when the document prints no total', async () => {
     const { service, generate, reply } = setup();
-    const noTotal = extractionAnswer();
+    const full = fullExtraction();
+    const { gross: _gross, ...totalsWithoutGross } = full.totals;
     generate
       .mockResolvedValueOnce(reply(triageAnswer()))
       .mockResolvedValueOnce(
-        reply({ ...noTotal, totals: { ...noTotal.totals, gross: null } }),
+        reply(stripNulls({ ...full, totals: totalsWithoutGross })),
       )
       .mockResolvedValueOnce(reply(classificationAnswer()));
 
