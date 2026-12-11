@@ -169,12 +169,19 @@ describe('classifyTextLayer', () => {
     });
   });
 
-  it('marks unmapped glyphs instead of passing control characters on', () => {
-    const out = classifyTextLayer(
-      [layer('QXXLW4HY\u00000005 invoice total')],
-      1,
-    );
-    expect(out).toMatchObject({ text: 'QXXLW4HY�0005 invoice total' });
+  it('reads the images when a font leaves glyphs unmapped', () => {
+    // pdf.js passes some unmapped glyphs on as control characters, others as
+    // U+FFFD; either can sit in the invoice number.
+    for (const text of [
+      'QXXLW4HY\u00000005 invoice total',
+      'QXXLW4HY\uFFFD0005 invoice total',
+    ]) {
+      expect(classifyTextLayer([layer(text)], 1)).toEqual({
+        kind: 'scanned',
+        pageCount: 1,
+        reason: 'unmapped-glyphs',
+      });
+    }
   });
 
   it('treats a PDF with almost no text as a scan', () => {

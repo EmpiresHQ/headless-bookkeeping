@@ -32,11 +32,15 @@ export interface PdfPageLayer extends PageDrawing {
 export type PdfTextLayer =
   /** Every page's text is the document's own: read it, no vision needed. */
   | { kind: 'digital'; text: string; pageCount: number }
-  /** At least one page is a picture: render it and read the image. */
+  /**
+   * Render the pages and read the images: a page is a picture, there is no
+   * text, or the text has glyphs the fonts do not map to characters (a single
+   * one can sit in the invoice number).
+   */
   | {
       kind: 'scanned';
       pageCount: number;
-      reason: 'no-text' | 'picture-pages';
+      reason: 'no-text' | 'picture-pages' | 'unmapped-glyphs';
     }
   | { kind: 'unreadable' };
 
@@ -189,6 +193,8 @@ export function isScannedPage(page: PageDrawing): boolean {
 /** Lone C0 controls are glyphs the font did not map to text. */
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g;
+/** U+FFFD: a glyph with no character, from pdf.js or a control above. */
+const UNMAPPED = '\uFFFD';
 
 /** The document is digital only if every page is; one scanned page wins. */
 export function classifyTextLayer(
@@ -204,11 +210,14 @@ export function classifyTextLayer(
     };
   }
   const text = pages
-    .map((p) => p.text.replace(CONTROL_CHARS, '�').trim())
+    .map((p) => p.text.replace(CONTROL_CHARS, UNMAPPED).trim())
     .join(PAGE_TEXT_SEPARATOR)
     .trim();
   if (text.replace(/\s/g, '').length < MIN_TEXT_CHARS) {
     return { kind: 'scanned', pageCount, reason: 'no-text' };
+  }
+  if (text.includes(UNMAPPED)) {
+    return { kind: 'scanned', pageCount, reason: 'unmapped-glyphs' };
   }
   return { kind: 'digital', text, pageCount };
 }
