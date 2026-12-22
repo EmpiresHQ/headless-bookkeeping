@@ -47,14 +47,17 @@ export async function runBankFxEval(factory: MastraService, model: string) {
       )
         errors.push(`row ${index}: wrong bank debit`);
       if (
-        transaction.source_amount !== expected.source ||
+        // #412 keeps the original amount as printed, unsigned.
+        transaction.source_amount !== Math.abs(expected.source) ||
         transaction.source_currency !== 'DKK'
       )
         errors.push(`row ${index}: missing/wrong original DKK`);
+      // A rate the bank does not print stays null: absent evidence, not derived.
       if (
-        transaction.fx_rate == null ||
-        Math.abs(transaction.fx_rate - (expected.rate ?? 0.13387755102040816)) >
-          1e-10
+        expected.rate === null
+          ? transaction.fx_rate != null
+          : transaction.fx_rate == null ||
+            Math.abs(transaction.fx_rate - expected.rate) > 1e-10
       )
         errors.push(`row ${index}: missing/wrong bank rate`);
       // The fee is a separate fact; the principal is the debit without it.
