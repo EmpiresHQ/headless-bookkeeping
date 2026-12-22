@@ -28,7 +28,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import type { Response } from 'express';
-import { DocumentsService } from './documents.service';
+import { DocumentsService, computeSha256 } from './documents.service';
 import { DocumentUrlSignerService } from './document-url-signer.service';
 import { Public } from '../auth/api-token.guard';
 import {
@@ -232,8 +232,8 @@ export class DocumentsController {
    * to thumb rather than 400ing.
    *
    * Returns 404 for non-visual files (render → null) or missing docs.
-   * Sets ETag = document hash (variant-distinct: lg gets a `-lg` suffix) so
-   * the browser caches across reloads without conflating the two variants.
+   * ETag hashes the rendered bytes so a corrected render invalidates browser
+   * caches even when the source document itself has not changed.
    */
   @Get(':id/preview')
   @ApiOperation({
@@ -254,13 +254,13 @@ export class DocumentsController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<StreamableFile> {
     const variant = size === 'lg' ? 'lg' : 'thumb';
-    const { buffer, hash } = await this.documentsService.getPreview(
+    const { buffer } = await this.documentsService.getPreview(
       Number(id),
       variant,
     );
     res.set({
       'Content-Type': 'image/png',
-      ETag: `"${hash}${variant === 'lg' ? '-lg' : ''}"`,
+      ETag: `"${computeSha256(buffer)}"`,
     });
     return new StreamableFile(buffer);
   }

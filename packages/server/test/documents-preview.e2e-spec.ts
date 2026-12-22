@@ -5,7 +5,7 @@ import { ECB_FIXTURE_RATES, FixtureFxRateSource } from './fx-fixtures';
  *
  * Tests that the controller correctly sets:
  *   - Content-Type: image/png
- *   - ETag: "<hash>" (quoted document hash)
+ *   - ETag: hash of the rendered PNG bytes
  *
  * DocumentsService is replaced by a minimal stub so the test stays fast and
  * does not require a real filesystem or renderer.
@@ -29,6 +29,9 @@ const FIXED_PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const FIXED_LG_PNG = Buffer.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xff,
 ]); // distinct bytes so the lg response is distinguishable from the thumb
+
+const THUMB_ETAG = createHash('sha256').update(FIXED_PNG).digest('hex');
+const LG_ETAG = createHash('sha256').update(FIXED_LG_PNG).digest('hex');
 
 describe('GET /api/documents/:id/preview — HTTP headers (e2e)', () => {
   let app: INestApplication;
@@ -89,14 +92,14 @@ describe('GET /api/documents/:id/preview — HTTP headers (e2e)', () => {
 
   afterEach(async () => app.close());
 
-  it('returns Content-Type: image/png and a quoted ETag equal to the document hash', async () => {
+  it('returns Content-Type: image/png and a quoted ETag derived from the PNG bytes', async () => {
     const res = await request(app.getHttpServer())
       .get('/api/documents/1/preview')
       .set('Authorization', `Bearer ${token}`)
       .expect(200);
 
     expect(res.headers['content-type']).toMatch(/^image\/png/);
-    expect(res.headers['etag']).toBe(`"${FIXED_HASH}"`);
+    expect(res.headers['etag']).toBe(`"${THUMB_ETAG}"`);
     expect(getPreviewMock).toHaveBeenCalledWith(1, 'thumb');
   });
 
@@ -107,6 +110,15 @@ describe('GET /api/documents/:id/preview — HTTP headers (e2e)', () => {
       .expect(404);
   });
 
+  it('serves corrected bytes to a client holding the old source-hash ETag', async () => {
+    await request(app.getHttpServer())
+      .get('/api/documents/1/preview')
+      .set('Authorization', `Bearer ${token}`)
+      .set('If-None-Match', `"${FIXED_HASH}"`)
+      .expect(200)
+      .expect('ETag', `"${THUMB_ETAG}"`);
+  });
+
   it('?size=lg passes the lg variant to the service, returns image/png, and a variant-distinct ETag', async () => {
     const res = await request(app.getHttpServer())
       .get('/api/documents/1/preview?size=lg')
@@ -115,8 +127,8 @@ describe('GET /api/documents/:id/preview — HTTP headers (e2e)', () => {
 
     expect(res.headers['content-type']).toMatch(/^image\/png/);
     expect(getPreviewMock).toHaveBeenCalledWith(1, 'lg');
-    expect(res.headers['etag']).toBe(`"${FIXED_HASH}-lg"`);
-    expect(res.headers['etag']).not.toBe(`"${FIXED_HASH}"`);
+    expect(res.headers['etag']).toBe(`"${LG_ETAG}"`);
+    expect(res.headers['etag']).not.toBe(`"${THUMB_ETAG}"`);
   });
 
   it('an unknown ?size value falls back to thumb rather than 400ing', async () => {
@@ -126,6 +138,6 @@ describe('GET /api/documents/:id/preview — HTTP headers (e2e)', () => {
       .expect(200);
 
     expect(getPreviewMock).toHaveBeenCalledWith(1, 'thumb');
-    expect(res.headers['etag']).toBe(`"${FIXED_HASH}"`);
+    expect(res.headers['etag']).toBe(`"${THUMB_ETAG}"`);
   });
 });
