@@ -16,6 +16,7 @@ import {
   OrgIdentityContext,
 } from './triage-instructions';
 import { normalizeIdentifier } from '../entities/identifier-normalization';
+import { analysisSystemPrompt } from './document-analysis/session-messages';
 import {
   EVIDENCE_CONTRACT,
   CLASSIFICATION_CONTEXT_CONTRACT,
@@ -69,7 +70,25 @@ export class MastraService {
     ) {
       throw new Error('Unknown candidate category');
     }
-    const key = input.evidence.registrationKey;
+    return this.resolveSupplierContext(input.evidence);
+  }
+
+  /**
+   * Deterministic supplier lookup from identity read off a document: the
+   * seller's registration key (VAT or registry number) and country. Shared by
+   * Pass 2 and the vision document-analysis session (ADR-0046). Unmatched when
+   * the key is absent or unknown; throws when the stored supplier's country
+   * contradicts the observed one, which is never read as "no supplier".
+   */
+  async resolveSupplierContext(observed: {
+    registrationKey: string | null;
+    country: string | null;
+  }): Promise<TriageContext> {
+    const empty: TriageContext = {
+      supplier: { resolution: 'unmatched' },
+      classificationMemory: [],
+    };
+    const key = observed.registrationKey;
     if (!key) return empty;
     const normalizedKey = normalizeIdentifier('registration_key', key);
     if (!normalizedKey) return empty;
@@ -78,7 +97,7 @@ export class MastraService {
       normalizedKey,
     );
     if (!entity) return empty;
-    if (input.evidence.country && input.evidence.country !== entity.country) {
+    if (observed.country && observed.country !== entity.country) {
       throw new Error('Supplier country contradicts observed evidence');
     }
     return triageContextSchema.parse({
@@ -179,6 +198,41 @@ export class MastraService {
       model,
       defaultOptions: AGENT_DEFAULT_OPTIONS,
     });
+  }
+
+  /**
+   * The vision document-analysis session's agent (ADR-0046). Its instructions
+   * are the session's system prompt: the operator's instruction and the
+   * organization's identity, identical for every document and step, so the
+   * server can cache it. Step rules travel in the steps.
+   */
+  async buildDocumentAnalysisAgent(): Promise<Agent> {
+    const instruction =
+      await this.config.resolveInstructions('document_analysis');
+    const model = await this.config.resolveAgentModel('document_analysis');
+    const org = await this.organizationService.getOrganization();
+    const categories = await this.categoryService.list();
+    return new Agent({
+      id: 'document-analysis-agent',
+      name: 'Document Analysis Agent',
+      instructions: analysisSystemPrompt(
+        instruction,
+        {
+          name: org.name,
+          vatNumber: org.vat_registration_number,
+          registrationNumber: org.registry_code,
+          iban: org.iban,
+        },
+        categories,
+      ),
+      model,
+      defaultOptions: AGENT_DEFAULT_OPTIONS,
+    });
+  }
+
+  /** The category keys the analysis session's answers must use. */
+  async documentAnalysisCategoryKeys(): Promise<string[]> {
+    return (await this.categoryService.list()).map((c) => c.key);
   }
 
   /**

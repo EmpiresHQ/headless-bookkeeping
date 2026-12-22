@@ -39,6 +39,9 @@ import { AuditLogModule } from '../audit-log/audit-log.module';
  * Pass 1 (OCR) → Pass 2 (agent classify) → deterministic routing
  * (draft proposed or needs_triage finding created).
  */
+import { DocumentAnalysisService } from './document-analysis/document-analysis.service';
+import { DocumentPagesService } from './document-analysis/document-pages.service';
+
 @Module({
   imports: [
     DatabaseModule,
@@ -65,6 +68,8 @@ import { AuditLogModule } from '../audit-log/audit-log.module';
     Pass2AgentService,
     IntakeWorkflowService,
     ProcessingGate,
+    DocumentPagesService,
+    DocumentAnalysisService,
   ],
   exports: [
     MastraService,
@@ -72,6 +77,7 @@ import { AuditLogModule } from '../audit-log/audit-log.module';
     Pass2AgentService,
     IntakeWorkflowService,
     ProcessingGate,
+    DocumentAnalysisService,
   ],
 })
 export class AiModule {}

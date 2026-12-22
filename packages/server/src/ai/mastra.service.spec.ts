@@ -206,6 +206,7 @@ describe('MastraService', () => {
         await service.buildTriageEnrichmentAgent(),
         await service.buildTriageClassificationAgent(),
         await service.buildTriageRelevanceAgent(),
+        await service.buildDocumentAnalysisAgent(),
       ];
       for (const agent of agents) {
         expect(

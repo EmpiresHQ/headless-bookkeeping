@@ -1,6 +1,7 @@
 import { MimeRoutingTranscriber } from './mime-routing-transcriber';
 import { LlmVisionTranscriber } from './llm-vision-transcriber';
 import { PdfTextExtractor } from './pdf-text-extractor';
+import { PdfTextLayer } from './pdf-text-layer';
 import { PdfRasterizer } from './pdf-rasterizer';
 import { HeicDecoder } from './heic-decoder';
 import { ImageScaler } from './image-scaler';
@@ -20,7 +21,8 @@ function heicMagicBuf(): Buffer {
 
 function make(opts: {
   vision?: (img: { buffer: Buffer; mimeType: string }) => OcrOutcome;
-  pdfText?: string;
+  /** The PDF's text layer verdict; default: a scan with no text. */
+  layer?: PdfTextLayer;
   pages?: Buffer[];
   /** HEIC decode result: a PNG buffer, or null to simulate a decode failure.
    *  `undefined` (the default) also yields null — heic is only exercised by the
@@ -34,12 +36,16 @@ function make(opts: {
       opts.vision ? opts.vision(img) : { ok: true, markdown: 'IMG-OCR' },
     ),
   );
-  const extract = jest.fn(() => Promise.resolve(opts.pdfText ?? ''));
+  const readTextLayer = jest.fn(() =>
+    Promise.resolve(
+      opts.layer ?? { kind: 'scanned', pageCount: 1, reason: 'no-text' },
+    ),
+  );
   const toPngPages = jest.fn(() => Promise.resolve(opts.pages ?? []));
   const toPng = jest.fn(() => Promise.resolve(opts.heicPng ?? null));
 
   const vision = { transcribeImage } as unknown as LlmVisionTranscriber;
-  const pdfText = { extract } as unknown as PdfTextExtractor;
+  const pdfText = { readTextLayer } as unknown as PdfTextExtractor;
   const raster = { toPngPages } as unknown as PdfRasterizer;
   const heic = { toPng } as unknown as HeicDecoder;
   const scaler = {
@@ -50,7 +56,7 @@ function make(opts: {
   return {
     t: new MimeRoutingTranscriber(vision, pdfText, raster, heic, scaler),
     transcribeImage,
-    extract,
+    readTextLayer,
     toPngPages,
     toPng,
   };
@@ -64,16 +70,16 @@ const file = (mimeType: string, buffer?: Buffer) => ({
 
 describe('MimeRoutingTranscriber', () => {
   it('routes image/* straight to the vision OCR', async () => {
-    const { t, transcribeImage, extract } = make({});
+    const { t, transcribeImage, readTextLayer } = make({});
     const out = await t.transcribe(file('image/jpeg'));
     expect(out).toEqual({ ok: true, markdown: 'IMG-OCR' });
     expect(transcribeImage).toHaveBeenCalledTimes(1);
-    expect(extract).not.toHaveBeenCalled();
+    expect(readTextLayer).not.toHaveBeenCalled();
   });
 
   it('uses the embedded text layer for a born-digital PDF (no OCR, no raster)', async () => {
     const { t, transcribeImage, toPngPages } = make({
-      pdfText: '# Invoice\nAcme Ltd',
+      layer: { kind: 'digital', text: '# Invoice\nAcme Ltd', pageCount: 1 },
     });
     const out = await t.transcribe(file('application/pdf'));
     expect(out).toEqual({ ok: true, markdown: '# Invoice\nAcme Ltd' });
@@ -83,7 +89,6 @@ describe('MimeRoutingTranscriber', () => {
 
   it('falls back to raster + per-page OCR for a scanned PDF (empty text layer)', async () => {
     const { t, transcribeImage, toPngPages } = make({
-      pdfText: '   ',
       pages: [Buffer.from('p1'), Buffer.from('p2')],
     });
     const out = await t.transcribe(file('application/pdf'));
@@ -94,8 +99,18 @@ describe('MimeRoutingTranscriber', () => {
     expect(transcribeImage).toHaveBeenCalledTimes(2);
   });
 
+  it('OCRs the page images of a scan even when the scanner left a text layer', async () => {
+    const { t, transcribeImage } = make({
+      layer: { kind: 'scanned', pageCount: 1, reason: 'picture-pages' },
+      pages: [Buffer.from('p1')],
+    });
+    const out = await t.transcribe(file('application/pdf'));
+    expect(out).toEqual({ ok: true, markdown: 'IMG-OCR' });
+    expect(transcribeImage).toHaveBeenCalledTimes(1);
+  });
+
   it('maps a scanned PDF that will not rasterise to unreadable', async () => {
-    const { t } = make({ pdfText: '', pages: [] });
+    const { t } = make({ pages: [] });
     const out = await t.transcribe(file('application/pdf'));
     expect(out.ok).toBe(false);
     if (out.ok) return;
@@ -104,7 +119,6 @@ describe('MimeRoutingTranscriber', () => {
 
   it('propagates a vision failure when every scanned page fails', async () => {
     const { t } = make({
-      pdfText: '',
       pages: [Buffer.from('p1')],
       vision: () => ({ ok: false, category: 'transient', detail: 'down' }),
     });
