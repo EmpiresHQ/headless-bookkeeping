@@ -41,6 +41,7 @@ describe('FXRealizedService (integration)', () => {
   let reconciliationService: ReconciliationService;
   let bankStatementService: BankStatementService;
   let entitiesService: EntitiesService;
+  let ledgerBalance: LedgerBalanceService;
   let voucherCounter = 0;
 
   beforeEach(async () => {
@@ -90,6 +91,7 @@ describe('FXRealizedService (integration)', () => {
       ],
     }).compile();
 
+    ledgerBalance = module.get(LedgerBalanceService);
     bankStatementService = module.get(BankStatementService);
     entitiesService = module.get(EntitiesService);
     fxRealizedService = module.get(FXRealizedService);
@@ -222,6 +224,7 @@ describe('FXRealizedService (integration)', () => {
     grossForeignCents: number,
     fxRate: number,
     taxPointDate: string,
+    currency = 'USD',
   ): Promise<number> {
     const now = Math.floor(Date.now() / 1000);
     voucherCounter++;
@@ -262,7 +265,7 @@ describe('FXRealizedService (integration)', () => {
           voucher_id: voucher.id,
           account_id: expenseAccount.id,
           amount: grossForeignCents,
-          currency: 'USD',
+          currency,
           base_amount: baseAmount,
           fx_rate: fxRate,
           vat_code: null,
@@ -272,7 +275,7 @@ describe('FXRealizedService (integration)', () => {
           voucher_id: voucher.id,
           account_id: apAccount.id,
           amount: grossForeignCents,
-          currency: 'USD',
+          currency,
           base_amount: baseAmount,
           fx_rate: fxRate,
           vat_code: null,
@@ -325,6 +328,218 @@ describe('FXRealizedService (integration)', () => {
       ],
     });
   }
+
+  describe('fee-inclusive paid DKK purchases (#403 RED)', () => {
+    async function bankPayment(rate: number | null = 0.1338333) {
+      // Proposed additive field, account-currency cents. It must survive import.
+      const transaction = {
+        transaction_date: '2026-06-19',
+        amount: -811,
+        currency: 'EUR',
+        source_currency: 'DKK',
+        source_amount: -6000,
+        fx_rate: rate,
+        conversion_fee_amount: 8,
+        description:
+          'Next House Copenhagen; original DKK 60.00; conversion fee EUR 0.08',
+      };
+      return bankStatementService.createStatement({
+        account_code: 'BANK_EUR',
+        start_date: '2026-06-19',
+        end_date: '2026-06-19',
+        transactions: [transaction],
+      });
+    }
+
+    it('keeps all 811 cents of bank cash when the explicit rate values only the 803-cent principal', async () => {
+      const statement = await bankPayment();
+      expect(
+        await fxRealizedService.lineCashBase(statement.transactions[0].id),
+      ).toBe(811);
+    });
+
+    it('derives the principal excluding the fee when the explicit rate is absent', async () => {
+      // Controlled reference valuation 0.13: payable is 780 EUR cents.
+      const voucherId = await seedForeignCurrencyPurchaseInvoiceVoucher(
+        6000,
+        0.13,
+        '2026-06-19',
+        'DKK',
+      );
+      const statement = await bankPayment(null);
+      const slice = await fxRealizedService.computeSettlementSlice(
+        voucherId,
+        statement.transactions[0].id,
+        780,
+      );
+      expect(slice).toMatchObject({
+        computable: true,
+        bookedBase: 780,
+        actualBase: 803,
+        realized: -23,
+        direction: 'loss',
+      });
+    });
+
+    it('keeps an earlier reference valuation and separates realised FX from the bank fee', async () => {
+      const voucherId = await seedForeignCurrencyPurchaseInvoiceVoucher(
+        6000,
+        0.13,
+        '2026-06-19',
+        'DKK',
+      );
+      const statement = await bankPayment();
+      const staged = await reconciliationService.executeMatch([
+        {
+          bankTransactionId: statement.transactions[0].id,
+          voucherId,
+          amountMatched: 780,
+          matchType: 'exact',
+          confidence: 'high',
+          signal: 'invoice_number',
+        },
+      ]);
+      await reconciliationService.activateMatch(staged.records[0].id);
+      // Observe posted account balances through the public ledger read boundary.
+      expect({
+        bank: await ledgerBalance.getLedgerNet({ codes: ['BANK_EUR'] }),
+        payable: await ledgerBalance.getLedgerNet({ codes: ['AP'] }),
+        purchase: await ledgerBalance.getLedgerNet({
+          codes: ['EXPENSE_SOFTWARE'],
+        }),
+        fx: await ledgerBalance.getLedgerNet({ codes: ['FX_GAIN_LOSS'] }),
+        fee: await ledgerBalance.getLedgerNet({ codes: ['EXPENSE_BANK_FEE'] }),
+      }).toEqual({ bank: -811, payable: 0, purchase: 780, fx: 23, fee: 8 });
+      expect(
+        await reconciliationService.getStatementReconciliation(
+          statement.statement.id,
+        ),
+      ).toEqual([
+        expect.objectContaining({ remaining: 0, reconStatus: 'matched' }),
+      ]);
+    });
+
+    it('allocates a partial payment against the principal instead of allocating the fee as FX loss', async () => {
+      const voucherId = await seedForeignCurrencyPurchaseInvoiceVoucher(
+        6000,
+        0.13,
+        '2026-06-19',
+        'DKK',
+      );
+      const statement = await bankPayment(null);
+      const slice = await fxRealizedService.computeSettlementSlice(
+        voucherId,
+        statement.transactions[0].id,
+        390,
+      );
+      // Half of 60 DKK: 3.90 EUR booked, 4.015 EUR actual -> 4.02 EUR.
+      expect(slice).toMatchObject({
+        computable: true,
+        bookedBase: 390,
+        actualBase: 402,
+        realized: -12,
+      });
+    });
+
+    it('re-activation books the full bank debit and its fee exactly once', async () => {
+      const voucherId = await seedForeignCurrencyPurchaseInvoiceVoucher(
+        6000,
+        0.13,
+        '2026-06-19',
+        'DKK',
+      );
+      const statement = await bankPayment();
+      const staged = await reconciliationService.executeMatch([
+        {
+          bankTransactionId: statement.transactions[0].id,
+          voucherId,
+          amountMatched: 780,
+          matchType: 'exact',
+          confidence: 'high',
+          signal: 'invoice_number',
+        },
+      ]);
+      const first = await reconciliationService.activateMatch(
+        staged.records[0].id,
+      );
+      const second = await reconciliationService.activateMatch(
+        staged.records[0].id,
+      );
+      expect(second.settlementVoucherId).toBe(first.settlementVoucherId);
+      expect(await ledgerBalance.getLedgerNet({ codes: ['BANK_EUR'] })).toBe(
+        -811,
+      );
+      expect(
+        await ledgerBalance.getLedgerNet({ codes: ['EXPENSE_BANK_FEE'] }),
+      ).toBe(8);
+      expect(
+        await reconciliationService.listStatementMatches(
+          statement.statement.id,
+        ),
+      ).toHaveLength(1);
+    });
+
+    it('retains settlement evidence on the persisted transaction, not only in parser output', async () => {
+      const transaction = {
+        transaction_date: '2026-06-19',
+        booking_date: '2026-06-22',
+        amount: -811,
+        currency: 'EUR',
+        source_currency: 'DKK',
+        source_amount: -6000,
+        fx_rate: 0.1338333,
+        principal_amount: 803,
+        conversion_fee_amount: 8,
+        bank_reference_rate: 0.1337864,
+        description:
+          'Next House Copenhagen; original DKK 60.00; conversion fee EUR 0.08',
+      };
+      const statement = await bankStatementService.createStatement({
+        account_code: 'BANK_EUR',
+        start_date: '2026-06-19',
+        end_date: '2026-06-22',
+        file_path: '/synthetic/fx403.csv',
+        transactions: [transaction],
+      });
+      const saved = await bankStatementService.listTransactions(
+        statement.statement.id,
+      );
+      expect(saved).toEqual([
+        expect.objectContaining({
+          ...transaction,
+          statement_id: statement.statement.id,
+        }),
+      ]);
+    });
+
+    it('does not hide a material disagreement between explicit rate and actual debit', async () => {
+      const voucherId = await seedForeignCurrencyPurchaseInvoiceVoucher(
+        6000,
+        0.13,
+        '2026-06-19',
+        'DKK',
+      );
+      // Both import-time refusal and settlement-time refusal are acceptable;
+      // returning a computable settlement at 12 EUR against 8.11 EUR is not.
+      await expect(
+        (async () => {
+          const statement = await bankPayment(0.2);
+          const staged = await reconciliationService.executeMatch([
+            {
+              bankTransactionId: statement.transactions[0].id,
+              voucherId,
+              amountMatched: 780,
+              matchType: 'exact',
+              confidence: 'high',
+              signal: 'invoice_number',
+            },
+          ]);
+          await reconciliationService.activateMatch(staged.records[0].id);
+        })(),
+      ).rejects.toThrow(/rate|inconsistent|conversion|FX/i);
+      expect(await ledgerBalance.getLedgerNet({ codes: ['BANK_EUR'] })).toBe(0);
+    });
+  });
 
   // ── Tests ────────────────────────────────────────────────────────────
 

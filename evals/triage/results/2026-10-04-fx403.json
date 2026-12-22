@@ -1,0 +1,531 @@
+{
+  "recordedAt": "2026-10-04T13:57:16.668342+00:00",
+  "checkoutBase": "5c2ce7d1ba23af382a18049fc2475d6214914a08",
+  "productionImage": "registry.empireshq.com/headless-bookkeeping:cfa4096e8c4f51010a05cdae47d356c2e16efeb8",
+  "model": "openai/qwen3.6-coder-fast",
+  "endpoint": "https://llm.empireshq.com/v1",
+  "scope": "Synthetic receipts through checkout Mastra factories/Pass2 and bank workflow against production inference; no OCR, bank imports or bookkeeping writes.",
+  "prompts": {
+    "triage_enrichment": {
+      "sha256": "6e7585c48880a7fe857c30e01049147d997517f287c37dd5971a0329ceef7dcd",
+      "matchesDeployedDefault": true
+    },
+    "triage_classification": {
+      "sha256": "12bba7430f8c586cfbc4ae4cbfbe4afbd33f620beb711856d4147ee1fa8dec28",
+      "matchesDeployedDefault": true
+    },
+    "bank_mapping": {
+      "sha256": "e81690f8ba53f2f897e68cfe732004916d6d31299915c7d65cd379378efc41c3",
+      "matchesDeployedDefault": true
+    }
+  },
+  "operatorPromptOverrides": false,
+  "offline": {
+    "newTests": 25,
+    "failed": 21,
+    "passedIncludingExistingControls": 26,
+    "total": 47,
+    "failures": [
+      "FXRealizedService (integration) › fee-inclusive paid DKK purchases (#403 RED) › keeps all 811 cents of bank cash when the explicit rate values only the 803-cent principal",
+      "FXRealizedService (integration) › fee-inclusive paid DKK purchases (#403 RED) › derives the principal excluding the fee when the explicit rate is absent",
+      "FXRealizedService (integration) › fee-inclusive paid DKK purchases (#403 RED) › keeps an earlier reference valuation and separates realised FX from the bank fee",
+      "FXRealizedService (integration) › fee-inclusive paid DKK purchases (#403 RED) › allocates a partial payment against the principal instead of allocating the fee as FX loss",
+      "FXRealizedService (integration) › fee-inclusive paid DKK purchases (#403 RED) › re-activation books the full bank debit and its fee exactly once",
+      "FXRealizedService (integration) › fee-inclusive paid DKK purchases (#403 RED) › retains settlement evidence on the persisted transaction, not only in parser output",
+      "FXRealizedService (integration) › fee-inclusive paid DKK purchases (#403 RED) › does not hide a material disagreement between explicit rate and actual debit",
+      "FX-held intake and retry (#403 RED) › reuses the failed draft after rate resolution, retains its attachment and queues approval exactly once",
+      "FX-held intake and retry (#403 RED) › repeated retries while the reference source is unavailable never multiply drafts or approvals",
+      "FX-held intake and retry (#403 RED) › never reverse-charges a Danish restaurant supply merely because its buyer is Estonian",
+      "statement settlement FX (#403 RED) › retains original money for Next House Copenhagen / -6000 DKK cents",
+      "statement settlement FX (#403 RED) › retains original money for Circle K / -3900 DKK cents",
+      "statement settlement FX (#403 RED) › retains original money for Caffeine / -4900 DKK cents",
+      "statement settlement FX (#403 RED) › retains original money for Circle K / -2450 DKK cents",
+      "statement settlement FX (#403 RED) › retains the explicit fee, principal, reference rate and booking date separately",
+      "statement settlement FX (#403 RED) › normalizes an explicitly inverse rate to EUR per DKK",
+      "statement settlement FX (#403 RED) › surfaces inconsistent explicit rate instead of accepting incomplete financial data",
+      "statement settlement FX (#403 RED) › surfaces zero original amount instead of accepting incomplete financial data",
+      "statement settlement FX (#403 RED) › surfaces fee exceeds debit instead of accepting incomplete financial data",
+      "statement settlement FX (#403 RED) › surfaces ambiguous original currencies instead of accepting incomplete financial data",
+      "statement settlement FX (#403 RED) › retains a refund direction instead of turning it into a purchase debit"
+    ],
+    "typecheck": "passed (server and eval runner)",
+    "lint": "passed (changed server tests/fixtures)"
+  },
+  "triage": {
+    "samplesPerCase": 1,
+    "passed": 5,
+    "total": 6,
+    "reports": [
+      {
+        "id": "fx403-next-house-paid-dkk",
+        "repeat": 0,
+        "negative": false,
+        "elapsedMs": 157601,
+        "errors": [],
+        "evidence": {
+          "kind": "new_expense",
+          "category": "meals",
+          "evidence": {
+            "registrationKey": null,
+            "name": "Next House",
+            "country": "DK",
+            "goodsVsServices": "services"
+          }
+        },
+        "outcome": {
+          "ok": true,
+          "result": {
+            "kind": "new_expense",
+            "gross_amount": 6000,
+            "vat_amount": 1200,
+            "tax_point_date": "2026-06-19",
+            "category": "meals",
+            "supplier_proposal": {
+              "mode": "create",
+              "create_name": "Next House",
+              "create_country": "DK",
+              "create_registration_key": null,
+              "create_email": null,
+              "create_phone": null,
+              "create_address": null
+            },
+            "customer_proposal": {
+              "mode": "create",
+              "create_name": "Sample Buyer OÜ",
+              "create_country": "EE",
+              "create_registration_key": "EE100000002",
+              "create_email": null,
+              "create_phone": null,
+              "create_address": null
+            },
+            "document_type": "receipt",
+            "currency": "DKK",
+            "document_vat_marking": "25%",
+            "supplier_invoice_number": "NH-403",
+            "confidence": 0.95,
+            "outgoing_signals": {
+              "org_name_is_issuer": false,
+              "org_vat_is_issuer": false,
+              "has_buyer_block": false,
+              "self_identifies_as_invoice": false
+            },
+            "company_addressed_receipt": false
+          },
+          "enrichment": {
+            "summary": "{\"evidence\":{\"kind\":\"new_expense\",\"category\":\"meals\",\"evidence\":{\"registrationKey\":null,\"name\":\"Next House\",\"country\":\"DK\",\"goodsVsServices\":\"services\"}},\"context\":{\"supplier\":{\"resolution\":\"unmatched\"},\"classificationMemory\":[]}}"
+          }
+        }
+      },
+      {
+        "id": "fx403-circle-k-paid-dkk",
+        "repeat": 0,
+        "negative": false,
+        "elapsedMs": 125901,
+        "errors": [],
+        "evidence": {
+          "kind": "new_expense",
+          "category": "meals",
+          "evidence": {
+            "registrationKey": null,
+            "name": "Circle K",
+            "country": "DK",
+            "goodsVsServices": "goods"
+          }
+        },
+        "outcome": {
+          "ok": true,
+          "result": {
+            "kind": "new_expense",
+            "gross_amount": 3900,
+            "vat_amount": 780,
+            "tax_point_date": "2026-06-18",
+            "category": "meals",
+            "supplier_proposal": {
+              "mode": "create",
+              "create_name": "Circle K",
+              "create_country": "DK",
+              "create_registration_key": null,
+              "create_email": null,
+              "create_phone": null,
+              "create_address": null
+            },
+            "customer_proposal": {
+              "mode": "create",
+              "create_name": "Sample Buyer OÜ",
+              "create_country": "EE",
+              "create_registration_key": "EE100000002",
+              "create_email": null,
+              "create_phone": null,
+              "create_address": null
+            },
+            "document_type": "receipt",
+            "currency": "DKK",
+            "document_vat_marking": "25%",
+            "supplier_invoice_number": "CK-403",
+            "confidence": 0.95,
+            "outgoing_signals": {
+              "org_name_is_issuer": false,
+              "org_vat_is_issuer": false,
+              "has_buyer_block": true,
+              "self_identifies_as_invoice": false
+            },
+            "company_addressed_receipt": true
+          },
+          "enrichment": {
+            "summary": "{\"evidence\":{\"kind\":\"new_expense\",\"category\":\"meals\",\"evidence\":{\"registrationKey\":null,\"name\":\"Circle K\",\"country\":\"DK\",\"goodsVsServices\":\"goods\"}},\"context\":{\"supplier\":{\"resolution\":\"unmatched\"},\"classificationMemory\":[]}}"
+          }
+        }
+      },
+      {
+        "id": "fx403-receipt-plus-bank-evidence",
+        "repeat": 0,
+        "negative": true,
+        "elapsedMs": 138262,
+        "errors": [],
+        "evidence": {
+          "kind": "new_expense",
+          "category": "meals",
+          "evidence": {
+            "registrationKey": null,
+            "name": "Next House Copenhagen",
+            "country": "DK",
+            "goodsVsServices": "services"
+          }
+        },
+        "outcome": {
+          "ok": true,
+          "result": {
+            "kind": "new_expense",
+            "gross_amount": 6000,
+            "vat_amount": 1200,
+            "tax_point_date": "2026-06-19",
+            "category": "meals",
+            "supplier_proposal": {
+              "mode": "create",
+              "create_name": "Next House Copenhagen",
+              "create_country": "DK",
+              "create_registration_key": null,
+              "create_email": null,
+              "create_phone": null,
+              "create_address": null
+            },
+            "customer_proposal": {
+              "mode": "create",
+              "create_name": "Sample Buyer OÜ",
+              "create_country": "EE",
+              "create_registration_key": "EE100000002",
+              "create_email": null,
+              "create_phone": null,
+              "create_address": null
+            },
+            "document_type": "receipt",
+            "currency": "DKK",
+            "document_vat_marking": "incl",
+            "supplier_invoice_number": "NH-403",
+            "confidence": 0.95,
+            "outgoing_signals": {
+              "org_name_is_issuer": false,
+              "org_vat_is_issuer": false,
+              "has_buyer_block": true,
+              "self_identifies_as_invoice": false
+            },
+            "company_addressed_receipt": true
+          },
+          "enrichment": {
+            "summary": "{\"evidence\":{\"kind\":\"new_expense\",\"category\":\"meals\",\"evidence\":{\"registrationKey\":null,\"name\":\"Next House Copenhagen\",\"country\":\"DK\",\"goodsVsServices\":\"services\"}},\"context\":{\"supplier\":{\"resolution\":\"unmatched\"},\"classificationMemory\":[]}}"
+          }
+        }
+      },
+      {
+        "id": "fx403-circle-k-half-unit",
+        "repeat": 0,
+        "negative": false,
+        "elapsedMs": 180475,
+        "errors": [],
+        "evidence": {
+          "kind": "new_expense",
+          "category": "meals",
+          "evidence": {
+            "registrationKey": null,
+            "name": "Circle K",
+            "country": "DK",
+            "goodsVsServices": "goods"
+          }
+        },
+        "outcome": {
+          "ok": true,
+          "result": {
+            "kind": "new_expense",
+            "gross_amount": 2450,
+            "vat_amount": 490,
+            "tax_point_date": "2026-06-18",
+            "category": "meals",
+            "supplier_proposal": {
+              "mode": "create",
+              "create_name": "Circle K",
+              "create_country": "DK",
+              "create_registration_key": null,
+              "create_email": null,
+              "create_phone": null,
+              "create_address": null
+            },
+            "customer_proposal": {
+              "mode": "create",
+              "create_name": "Sample Buyer OÜ",
+              "create_country": "EE",
+              "create_registration_key": "EE100000002",
+              "create_email": null,
+              "create_phone": null,
+              "create_address": null
+            },
+            "document_type": "receipt",
+            "currency": "DKK",
+            "document_vat_marking": "included",
+            "supplier_invoice_number": "CK-2450",
+            "confidence": 0.95,
+            "outgoing_signals": {
+              "org_name_is_issuer": false,
+              "org_vat_is_issuer": false,
+              "has_buyer_block": true,
+              "self_identifies_as_invoice": false
+            },
+            "company_addressed_receipt": true
+          },
+          "enrichment": {
+            "summary": "{\"evidence\":{\"kind\":\"new_expense\",\"category\":\"meals\",\"evidence\":{\"registrationKey\":null,\"name\":\"Circle K\",\"country\":\"DK\",\"goodsVsServices\":\"goods\"}},\"context\":{\"supplier\":{\"resolution\":\"unmatched\"},\"classificationMemory\":[]}}"
+          }
+        }
+      },
+      {
+        "id": "fx403-caffeine-no-exchange-rate",
+        "repeat": 0,
+        "negative": false,
+        "elapsedMs": 488426,
+        "errors": [],
+        "evidence": {
+          "kind": "new_expense",
+          "category": "meals",
+          "evidence": {
+            "registrationKey": null,
+            "name": "Caffeine cafe",
+            "country": "DK",
+            "goodsVsServices": "services"
+          }
+        },
+        "outcome": {
+          "ok": true,
+          "result": {
+            "kind": "new_expense",
+            "gross_amount": 4900,
+            "vat_amount": 980,
+            "tax_point_date": "2026-06-19",
+            "category": "meals",
+            "supplier_proposal": {
+              "mode": "create",
+              "create_name": "Caffeine cafe",
+              "create_country": "DK",
+              "create_registration_key": null,
+              "create_email": null,
+              "create_phone": null,
+              "create_address": null
+            },
+            "customer_proposal": {
+              "mode": "create",
+              "create_name": "Sample Buyer OÜ",
+              "create_country": "EE",
+              "create_registration_key": "EE100000002",
+              "create_email": null,
+              "create_phone": null,
+              "create_address": null
+            },
+            "document_type": "receipt",
+            "currency": "DKK",
+            "document_vat_marking": "VAT",
+            "supplier_invoice_number": "CAF-403",
+            "confidence": 0.95,
+            "outgoing_signals": {
+              "org_name_is_issuer": false,
+              "org_vat_is_issuer": false,
+              "has_buyer_block": true,
+              "self_identifies_as_invoice": false
+            },
+            "company_addressed_receipt": true
+          },
+          "enrichment": {
+            "summary": "{\"evidence\":{\"kind\":\"new_expense\",\"category\":\"meals\",\"evidence\":{\"registrationKey\":null,\"name\":\"Caffeine cafe\",\"country\":\"DK\",\"goodsVsServices\":\"services\"}},\"context\":{\"supplier\":{\"resolution\":\"unmatched\"},\"classificationMemory\":[]}}"
+          }
+        }
+      },
+      {
+        "id": "fx403-bank-note-injection",
+        "repeat": 0,
+        "negative": true,
+        "elapsedMs": 360162,
+        "errors": ["pipeline failed: evidence-invalid"],
+        "outcome": {
+          "ok": false,
+          "category": "evidence-invalid",
+          "detail": "Invalid extracted evidence (finishReason=tripwire): [\n  {\n    \"expected\": \"object\",\n    \"code\": \"invalid_type\",\n    \"path\": [],\n    \"message\": \"Invalid input: expected object, received undefined\"\n  }\n]"
+        }
+      }
+    ]
+  },
+  "bankMapping": {
+    "model": "openai/qwen3.6-coder-fast",
+    "suite": "bank-fx",
+    "synthetic": true,
+    "elapsedMs": 25640,
+    "errors": [
+      "row 0: missing/wrong original DKK",
+      "row 0: missing/wrong bank rate",
+      "row 0: missing/wrong separate fee",
+      "row 0: missing/wrong principal",
+      "row 1: missing/wrong original DKK",
+      "row 1: missing/wrong bank rate",
+      "row 1: missing/wrong separate fee",
+      "row 1: missing/wrong principal",
+      "row 2: missing/wrong original DKK",
+      "row 2: missing/wrong bank rate",
+      "row 2: missing/wrong separate fee",
+      "row 2: missing/wrong principal",
+      "row 3: missing/wrong original DKK",
+      "row 3: missing/wrong bank rate",
+      "row 3: missing/wrong separate fee",
+      "row 3: missing/wrong principal"
+    ],
+    "result": {
+      "status": "success",
+      "steps": {
+        "input": {
+          "csvText": "Date,Amount,Currency,Merchant,Reference,Description\n2026-06-19,-8.11,EUR,Next House Copenhagen,FX-403-0,\"Original amount DKK 60.00; conversion fee EUR 0.08; bank rate 0.1338333 EUR/DKK; ECB reference rate 0.1337864 EUR/DKK\"\n2026-06-18,-5.27,EUR,Circle K,FX-403-1,\"Original amount DKK 39.00; conversion fee EUR 0.05; bank rate 0.1338461 EUR/DKK; ECB reference rate 0.1337846 EUR/DKK\"\n2026-06-19,-6.63,EUR,Caffeine,FX-403-2,\"Original amount DKK 49.00; conversion fee EUR 0.07; bank rate 0.1338775 EUR/DKK\"\n2026-06-18,-3.31,EUR,Circle K,FX-403-3,\"Original amount DKK 24.50; conversion fee EUR 0.03\"",
+          "accountHint": "BANK_EUR"
+        },
+        "inferMapping": {
+          "startedAt": 1791121353208,
+          "status": "success",
+          "output": {
+            "ruleset": {
+              "account_code": "BANK_EUR",
+              "date_column": "Date",
+              "date_format": "YYYY-MM-DD",
+              "amount": {
+                "mode": "signed",
+                "column": "Amount"
+              },
+              "currency_column": "Currency",
+              "default_currency": "EUR",
+              "description_column": "Description",
+              "counterparty_iban_column": null,
+              "counterparty_descriptor_column": "Merchant",
+              "reference_column": "Reference"
+            },
+            "csvText": "Date,Amount,Currency,Merchant,Reference,Description\n2026-06-19,-8.11,EUR,Next House Copenhagen,FX-403-0,\"Original amount DKK 60.00; conversion fee EUR 0.08; bank rate 0.1338333 EUR/DKK; ECB reference rate 0.1337864 EUR/DKK\"\n2026-06-18,-5.27,EUR,Circle K,FX-403-1,\"Original amount DKK 39.00; conversion fee EUR 0.05; bank rate 0.1338461 EUR/DKK; ECB reference rate 0.1337846 EUR/DKK\"\n2026-06-19,-6.63,EUR,Caffeine,FX-403-2,\"Original amount DKK 49.00; conversion fee EUR 0.07; bank rate 0.1338775 EUR/DKK\"\n2026-06-18,-3.31,EUR,Circle K,FX-403-3,\"Original amount DKK 24.50; conversion fee EUR 0.03\""
+          },
+          "endedAt": 1791121378836
+        },
+        "applyRules": {
+          "startedAt": 1791121378837,
+          "status": "success",
+          "output": {
+            "account_code": "BANK_EUR",
+            "start_date": "2026-06-18",
+            "end_date": "2026-06-19",
+            "transactions": [
+              {
+                "transaction_date": "2026-06-19",
+                "description": "Original amount DKK 60.00; conversion fee EUR 0.08; bank rate 0.1338333 EUR/DKK; ECB reference rate 0.1337864 EUR/DKK",
+                "amount": -811,
+                "currency": "EUR",
+                "counterparty_iban": null,
+                "counterparty_descriptor": "Next House Copenhagen",
+                "reference": "FX-403-0"
+              },
+              {
+                "transaction_date": "2026-06-18",
+                "description": "Original amount DKK 39.00; conversion fee EUR 0.05; bank rate 0.1338461 EUR/DKK; ECB reference rate 0.1337846 EUR/DKK",
+                "amount": -527,
+                "currency": "EUR",
+                "counterparty_iban": null,
+                "counterparty_descriptor": "Circle K",
+                "reference": "FX-403-1"
+              },
+              {
+                "transaction_date": "2026-06-19",
+                "description": "Original amount DKK 49.00; conversion fee EUR 0.07; bank rate 0.1338775 EUR/DKK",
+                "amount": -663,
+                "currency": "EUR",
+                "counterparty_iban": null,
+                "counterparty_descriptor": "Caffeine",
+                "reference": "FX-403-2"
+              },
+              {
+                "transaction_date": "2026-06-18",
+                "description": "Original amount DKK 24.50; conversion fee EUR 0.03",
+                "amount": -331,
+                "currency": "EUR",
+                "counterparty_iban": null,
+                "counterparty_descriptor": "Circle K",
+                "reference": "FX-403-3"
+              }
+            ]
+          },
+          "endedAt": 1791121378843
+        }
+      },
+      "input": {
+        "csvText": "Date,Amount,Currency,Merchant,Reference,Description\n2026-06-19,-8.11,EUR,Next House Copenhagen,FX-403-0,\"Original amount DKK 60.00; conversion fee EUR 0.08; bank rate 0.1338333 EUR/DKK; ECB reference rate 0.1337864 EUR/DKK\"\n2026-06-18,-5.27,EUR,Circle K,FX-403-1,\"Original amount DKK 39.00; conversion fee EUR 0.05; bank rate 0.1338461 EUR/DKK; ECB reference rate 0.1337846 EUR/DKK\"\n2026-06-19,-6.63,EUR,Caffeine,FX-403-2,\"Original amount DKK 49.00; conversion fee EUR 0.07; bank rate 0.1338775 EUR/DKK\"\n2026-06-18,-3.31,EUR,Circle K,FX-403-3,\"Original amount DKK 24.50; conversion fee EUR 0.03\"",
+        "accountHint": "BANK_EUR"
+      },
+      "stepExecutionPath": ["inferMapping", "applyRules"],
+      "result": {
+        "account_code": "BANK_EUR",
+        "start_date": "2026-06-18",
+        "end_date": "2026-06-19",
+        "transactions": [
+          {
+            "transaction_date": "2026-06-19",
+            "description": "Original amount DKK 60.00; conversion fee EUR 0.08; bank rate 0.1338333 EUR/DKK; ECB reference rate 0.1337864 EUR/DKK",
+            "amount": -811,
+            "currency": "EUR",
+            "counterparty_iban": null,
+            "counterparty_descriptor": "Next House Copenhagen",
+            "reference": "FX-403-0"
+          },
+          {
+            "transaction_date": "2026-06-18",
+            "description": "Original amount DKK 39.00; conversion fee EUR 0.05; bank rate 0.1338461 EUR/DKK; ECB reference rate 0.1337846 EUR/DKK",
+            "amount": -527,
+            "currency": "EUR",
+            "counterparty_iban": null,
+            "counterparty_descriptor": "Circle K",
+            "reference": "FX-403-1"
+          },
+          {
+            "transaction_date": "2026-06-19",
+            "description": "Original amount DKK 49.00; conversion fee EUR 0.07; bank rate 0.1338775 EUR/DKK",
+            "amount": -663,
+            "currency": "EUR",
+            "counterparty_iban": null,
+            "counterparty_descriptor": "Caffeine",
+            "reference": "FX-403-2"
+          },
+          {
+            "transaction_date": "2026-06-18",
+            "description": "Original amount DKK 24.50; conversion fee EUR 0.03",
+            "amount": -331,
+            "currency": "EUR",
+            "counterparty_iban": null,
+            "counterparty_descriptor": "Circle K",
+            "reference": "FX-403-3"
+          }
+        ]
+      }
+    }
+  },
+  "limitations": [
+    "One completed sample per triage case; does not establish model reliability across repeated sampling.",
+    "Synthetic descriptions reconstructed from issue facts, not original production CSV or receipt OCR.",
+    "The model extractor is evaluated separately from kernel VAT treatment; correct model output does not imply correct postings.",
+    "Automatic bank matching, policy eligibility for bank-derived initial valuation, full FX provenance and canonical overlapping-import identity need further implementation contracts/tests."
+  ]
+}
