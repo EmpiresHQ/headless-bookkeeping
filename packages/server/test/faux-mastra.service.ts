@@ -11,6 +11,8 @@ export const fauxMastraService: MastraService = {
     Promise.reject(new Error('faux: no agent in e2e')),
   buildTriageClassificationAgent: () =>
     Promise.reject(new Error('faux: no agent in e2e')),
+  resolveTriageStepInstructions: () =>
+    Promise.reject(new Error('faux: no agent in e2e')),
   buildBankMappingAgent: () =>
     Promise.reject(new Error('faux: no agent in e2e')),
 } as unknown as MastraService;

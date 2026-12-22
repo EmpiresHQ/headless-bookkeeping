@@ -1,4 +1,9 @@
-import { RELEVANCE_GATE_CONTRACT, TriageEvidence } from './triage-context';
+import {
+  EVIDENCE_CONTRACT,
+  RELEVANCE_GATE_CONTRACT,
+  TriageEvidence,
+} from './triage-context';
+import { AGENT_PROMPTS } from './agent-config';
 import { fxTestProviders } from '../../test/fx-fixtures';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Kysely, SqliteDialect } from 'kysely';
@@ -205,86 +210,52 @@ describe('MastraService', () => {
     });
   });
 
-  describe('buildTriageEnrichmentAgent', () => {
-    it('builds a tool-free evidence extractor with categories and the evidence contract', async () => {
-      const agent = await service.buildTriageEnrichmentAgent();
-      expect(Object.keys((await agent.listTools()) ?? {})).toEqual([]);
-      expect(await agent.getInstructions()).toContain(
-        'Never output a database entity ID',
+  describe('triage session agents (one conversation, ADR-0046)', () => {
+    const org = { name: 'Buyer', vatNumber: 'EE100000002', iban: null };
+
+    const systemPrompts = async (identity?: typeof org) =>
+      Promise.all(
+        [
+          await service.buildTriageRelevanceAgent(identity),
+          await service.buildTriageEnrichmentAgent(identity),
+          await service.buildTriageClassificationAgent(identity),
+        ].map(async (agent) => agent.getInstructions()),
       );
-      expect(await agent.getInstructions()).not.toContain(
-        'Call listCategories',
+
+    it('all three agents share ONE byte-identical system prompt, so the inference prefix is reusable', async () => {
+      const [gate, evidence, classification] = await systemPrompts(org);
+      expect(evidence).toBe(gate);
+      expect(classification).toBe(gate);
+      expect(gate).toContain(
+        'YOUR ORGANIZATION: name="Buyer", VAT="EE100000002", IBAN="unknown"',
+      );
+      // Categories are neutral reference data here; the rule to pick one is
+      // a step rule the gate never receives.
+      expect(gate).toMatch(/Valid category keys, reference data for the steps/);
+      expect(gate).not.toMatch(/MUST/);
+    });
+
+    it('keeps every step rule and all per-document data out of the shared system prompt (issue #406: the gate never sees the kind rules)', async () => {
+      const [prompt] = await systemPrompts(org);
+      expect(prompt).not.toContain(RELEVANCE_GATE_CONTRACT);
+      expect(prompt).not.toContain(EVIDENCE_CONTRACT);
+      expect(prompt).not.toContain('DOCUMENT-TYPE GUIDANCE');
+      expect(prompt).not.toMatch(
+        /gross_amount|supplier_proposal|customer_proposal|outgoing_signals|new_sales_invoice|direction=/,
+      );
+      expect(prompt).not.toMatch(
+        /Always return structured output with kind, document_type/,
       );
     });
 
-    it('agent has no write tools (grep-clean: no post/createDraft/proposeDraft)', async () => {
-      const agent = await service.buildTriageEnrichmentAgent();
-      const toolNames = Object.keys((await agent.listTools()) ?? {});
-      const writeKeywords = ['post', 'createDraft', 'proposeDraft'];
-
-      for (const name of toolNames) {
-        for (const keyword of writeKeywords) {
-          expect(name.toLowerCase()).not.toContain(keyword.toLowerCase());
-        }
-      }
-    });
-
-    it('falls back to the default model when no setting row exists', async () => {
-      const agent = await service.buildTriageEnrichmentAgent();
-      expect(agent.model).toBe('openai/gpt-4o-mini');
-    });
-
-    it('resolves model and instructions from AgentConfigService (per-agent override)', async () => {
+    it('does not change with operator step-prompt overrides — those are step turns', async () => {
+      const [before] = await systemPrompts(org);
       await db
         .insertInto('setting')
         .values([
-          {
-            key: 'ai_model.triage_enrichment',
-            value: 'openai/gpt-4o',
-            updated_at: 0,
-          },
           {
             key: 'prompt.triage_enrichment',
             value: 'SEEDED ENRICHMENT PROMPT',
-            updated_at: 0,
-          },
-        ])
-        .execute();
-
-      const agent = await service.buildTriageEnrichmentAgent();
-      expect(agent.model).toBe('openai/gpt-4o');
-      expect(await agent.getInstructions()).toContain(
-        'SEEDED ENRICHMENT PROMPT',
-      );
-    });
-
-    it('injects the active country plugin document-classification hints', async () => {
-      const agent = await service.buildTriageEnrichmentAgent();
-      // Default seeded organization is country="IE", which has no dedicated
-      // plugin and falls back to NullCountryPlugin's hints.
-      expect(await agent.getInstructions()).toContain('DOCUMENT-TYPE GUIDANCE');
-    });
-  });
-
-  describe('buildTriageClassificationAgent', () => {
-    it('builds a strict classification agent with no tools', async () => {
-      const agent = await service.buildTriageClassificationAgent();
-
-      expect(Object.keys((await agent.listTools()) ?? {})).toHaveLength(0);
-    });
-
-    it('falls back to the default model when no setting row exists', async () => {
-      const agent = await service.buildTriageClassificationAgent();
-      expect(agent.model).toBe('openai/gpt-4o-mini');
-    });
-
-    it('resolves model and instructions from AgentConfigService (per-agent override)', async () => {
-      await db
-        .insertInto('setting')
-        .values([
-          {
-            key: 'ai_model.triage_classification',
-            value: 'openai/gpt-4o',
             updated_at: 0,
           },
           {
@@ -294,73 +265,87 @@ describe('MastraService', () => {
           },
         ])
         .execute();
+      const [after] = await systemPrompts(org);
+      expect(after).toBe(before);
+    });
 
-      const agent = await service.buildTriageClassificationAgent();
-      expect(agent.model).toBe('openai/gpt-4o');
-      expect(await agent.getInstructions()).toContain(
-        'SEEDED CLASSIFICATION PROMPT',
+    it('builds tool-free agents with no write tools', async () => {
+      for (const agent of [
+        await service.buildTriageRelevanceAgent(),
+        await service.buildTriageEnrichmentAgent(),
+        await service.buildTriageClassificationAgent(),
+      ]) {
+        expect(Object.keys((await agent.listTools()) ?? {})).toEqual([]);
+      }
+    });
+
+    it('falls back to the default model when no setting row exists', async () => {
+      expect((await service.buildTriageEnrichmentAgent()).model).toBe(
+        'openai/gpt-4o-mini',
+      );
+      expect((await service.buildTriageClassificationAgent()).model).toBe(
+        'openai/gpt-4o-mini',
       );
     });
 
-    it('injects the active country plugin document-classification hints', async () => {
-      const agent = await service.buildTriageClassificationAgent();
-      // Default seeded organization is country="IE", which has no dedicated
-      // plugin and falls back to NullCountryPlugin's hints.
-      expect(await agent.getInstructions()).toContain('DOCUMENT-TYPE GUIDANCE');
+    it('runs evidence on the enrichment model, and the gate and classification on the classification model', async () => {
+      await db
+        .insertInto('setting')
+        .values([
+          {
+            key: 'ai_model.triage_enrichment',
+            value: 'openai/gpt-4o',
+            updated_at: 0,
+          },
+          {
+            key: 'ai_model.triage_classification',
+            value: 'openai/gpt-4.1',
+            updated_at: 0,
+          },
+        ])
+        .execute();
+      expect((await service.buildTriageEnrichmentAgent()).model).toBe(
+        'openai/gpt-4o',
+      );
+      expect((await service.buildTriageClassificationAgent()).model).toBe(
+        'openai/gpt-4.1',
+      );
+      expect((await service.buildTriageRelevanceAgent()).model).toBe(
+        'openai/gpt-4.1',
+      );
     });
   });
 
-  describe('buildTriageRelevanceAgent', () => {
-    it('uses a dedicated kind-only gate prompt — never the incompatible full classification instructions', async () => {
-      const agent = await service.buildTriageRelevanceAgent();
-      const instructions = await agent.getInstructions();
-      // The gate's own contract is present verbatim.
-      expect(instructions).toContain(RELEVANCE_GATE_CONTRACT);
-      // It must NOT inherit the classification prompt's full-TriageResult
-      // demand, its category vocabulary, or the country document-type
-      // guidance — all of which contradict the kind-only gate contract
-      // (issue #406 gate review).
-      expect(instructions).not.toMatch(
-        /gross_amount|supplier_proposal|customer_proposal/,
-      );
-      expect(instructions).not.toContain('DOCUMENT-TYPE GUIDANCE');
-      expect(instructions).not.toMatch(
-        /Always return structured output with kind, document_type/,
-      );
-      // Tool-less like the other triage agents.
-      expect(Object.keys((await agent.listTools()) ?? {})).toHaveLength(0);
+  describe('resolveTriageStepInstructions', () => {
+    it('returns the default step prompts and the active plugin document hints', async () => {
+      const steps = await service.resolveTriageStepInstructions();
+      expect(steps.evidence).toBe(AGENT_PROMPTS.triage_enrichment);
+      expect(steps.classification).toBe(AGENT_PROMPTS.triage_classification);
+      // Default seeded organization is country="IE", which has no dedicated
+      // plugin and falls back to NullCountryPlugin's hints.
+      expect(steps.documentHints).toContain('DOCUMENT-TYPE GUIDANCE');
+      expect(steps.hasCategories).toBe(true);
     });
 
-    it('carries only the compatible org identity line — no direction-based field instructions', async () => {
-      const agent = await service.buildTriageRelevanceAgent({
-        name: 'Buyer',
-        vatNumber: 'EE100000002',
-        iban: null,
-        directionHint: 'outgoing',
-      });
-      const instructions = await agent.getInstructions();
-      expect(instructions).toContain(
-        'YOUR ORGANIZATION: name="Buyer", VAT="EE100000002", IBAN="unknown"',
-      );
-      // withOrgIdentity's full text (kind=new_sales_invoice, customer_proposal
-      // extraction, outgoing_signals) contradicts the kind-only gate contract
-      // and must not leak into it.
-      expect(instructions).not.toMatch(
-        /new_sales_invoice|customer_proposal|outgoing_signals/,
-      );
-    });
-
-    it('reuses the operator classification model choice', async () => {
+    it('applies the operator per-step prompt overrides', async () => {
       await db
         .insertInto('setting')
-        .values({
-          key: 'ai_model.triage_classification',
-          value: 'openai/gpt-4o',
-          updated_at: 0,
-        })
+        .values([
+          {
+            key: 'prompt.triage_enrichment',
+            value: 'SEEDED ENRICHMENT PROMPT',
+            updated_at: 0,
+          },
+          {
+            key: 'prompt.triage_classification',
+            value: 'SEEDED CLASSIFICATION PROMPT',
+            updated_at: 0,
+          },
+        ])
         .execute();
-      const agent = await service.buildTriageRelevanceAgent();
-      expect(agent.model).toBe('openai/gpt-4o');
+      const steps = await service.resolveTriageStepInstructions();
+      expect(steps.evidence).toBe('SEEDED ENRICHMENT PROMPT');
+      expect(steps.classification).toBe('SEEDED CLASSIFICATION PROMPT');
     });
   });
 });

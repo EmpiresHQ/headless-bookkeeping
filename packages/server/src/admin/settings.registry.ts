@@ -54,11 +54,13 @@ export const KNOWN_SETTINGS: Record<string, KnownSetting> = {
     validate: nonEmpty,
   },
   'prompt.triage_enrichment': {
-    description: 'Instruction override for the triage enrichment agent',
+    description:
+      'Instruction override for the triage evidence step (sent after the document, not as the system prompt)',
     validate: nonEmpty,
   },
   'prompt.triage_classification': {
-    description: 'Instruction override for the triage classification agent',
+    description:
+      'Instruction override for the triage classification step (sent after the document, not as the system prompt)',
     validate: nonEmpty,
   },
   'prompt.intent_classifier': {

@@ -1,7 +1,10 @@
 import { z } from 'zod';
 import { MastraService } from './mastra.service';
 import { Pass2AgentService } from './pass2-agent.service';
-import { triageEvidenceSchema } from './triage-context';
+import {
+  RELEVANCE_GATE_CONTRACT,
+  triageEvidenceSchema,
+} from './triage-context';
 
 const evidence = {
   kind: 'new_expense',
@@ -22,6 +25,18 @@ const context = {
   },
   classificationMemory: [{ category: 'software', count: 2 }],
 };
+type Turn = { role: 'user' | 'assistant'; content: string };
+/** The conversation a mocked generate() call received. */
+const turns = (mock: jest.Mock, call = 0) => mock.mock.calls[call][0] as Turn[];
+const documentOf = (turn: Turn) =>
+  (JSON.parse(turn.content) as { document: string }).document;
+
+const steps = {
+  evidence: 'EVIDENCE STEP PROMPT',
+  classification: 'CLASSIFICATION STEP PROMPT',
+  documentHints: 'DOCUMENT-TYPE GUIDANCE (test)',
+  hasCategories: true,
+};
 const classification = {
   kind: 'new_expense',
   category: 'software',
@@ -41,6 +56,7 @@ describe('failed purchase amount evidence (issue #405)', () => {
     buildTriageEnrichmentAgent: jest.fn(),
     buildTriageClassificationAgent: jest.fn(),
     resolveTriageContext: lookup,
+    resolveTriageStepInstructions: jest.fn(),
   };
   let service: Pass2AgentService;
   beforeEach(() => {
@@ -52,6 +68,7 @@ describe('failed purchase amount evidence (issue #405)', () => {
     factory.buildTriageClassificationAgent.mockResolvedValue({
       generate: classify,
     });
+    factory.resolveTriageStepInstructions.mockResolvedValue(steps);
     service = new Pass2AgentService(factory as unknown as MastraService);
   });
 
@@ -169,7 +186,7 @@ describe('failed purchase amount evidence (issue #405)', () => {
     expect(outcome).toMatchObject({ ok: false, category: 'invalid-output' });
   });
 
-  it('feeds BOTH model phases the canonical label/value view for glued value-before-label text', async () => {
+  it('feeds every step the canonical label/value view for glued value-before-label text, as one shared document turn', async () => {
     // The issue #405 columnar invoice: every value glued to the label that
     // FOLLOWS it in one text run. Both the evidence agent input and the
     // final classification prompt must carry the canonical association
@@ -182,27 +199,26 @@ describe('failed purchase amount evidence (issue #405)', () => {
       '91,00Kokku:';
     await service.classify(raw);
 
-    const evidenceDoc = JSON.parse(extract.mock.calls[0][0] as string)
-      .document as string;
+    const evidenceDoc = documentOf(turns(extract)[0]);
     expect(evidenceDoc).toContain('Arve number: 5001799762');
     expect(evidenceDoc).toContain('Kokku: 91,00');
     expect(evidenceDoc.endsWith(raw)).toBe(true);
-
-    const promptDoc = JSON.parse(classify.mock.calls[0][0] as string)
-      .document as string;
-    expect(promptDoc.indexOf('Arve number: 5001799762')).toBeLessThan(
-      promptDoc.indexOf('5001799762Arve number:'),
+    expect(evidenceDoc.indexOf('Arve number: 5001799762')).toBeLessThan(
+      evidenceDoc.indexOf('5001799762Arve number:'),
     );
-    expect(promptDoc.endsWith(raw)).toBe(true);
+
+    // The classification step reuses the very same document turn.
+    expect(turns(classify)[0]).toEqual(turns(extract)[0]);
   });
 
   it('passes plain text through byte-for-byte when no glued junction exists', async () => {
     await service.classify('Arve number: 5001799763\nKokku: 91,00');
-    expect(extract.mock.calls[0][0]).toBe(
-      JSON.stringify({
+    expect(turns(extract)[0]).toEqual({
+      role: 'user',
+      content: JSON.stringify({
         document: 'Arve number: 5001799763\nKokku: 91,00',
       }),
-    );
+    });
   });
 });
 
@@ -214,6 +230,7 @@ describe('Pass2 application-owned context', () => {
     buildTriageEnrichmentAgent: jest.fn(),
     buildTriageClassificationAgent: jest.fn(),
     resolveTriageContext: lookup,
+    resolveTriageStepInstructions: jest.fn(),
   };
   let service: Pass2AgentService;
   beforeEach(() => {
@@ -225,13 +242,20 @@ describe('Pass2 application-owned context', () => {
     factory.buildTriageClassificationAgent.mockResolvedValue({
       generate: classify,
     });
+    factory.resolveTriageStepInstructions.mockResolvedValue(steps);
     service = new Pass2AgentService(factory as unknown as MastraService);
   });
 
   it('extracts without toolChoice, performs one lookup and passes typed context directly', async () => {
     const result = await service.classify('receipt');
     expect(extract).toHaveBeenCalledWith(
-      JSON.stringify({ document: 'receipt' }),
+      [
+        { role: 'user', content: JSON.stringify({ document: 'receipt' }) },
+        {
+          role: 'user',
+          content: expect.stringContaining('EVIDENCE STEP PROMPT'),
+        },
+      ],
       {
         structuredOutput: { schema: triageEvidenceSchema },
         modelSettings: { temperature: 0, maxOutputTokens: 4096 },
@@ -240,11 +264,13 @@ describe('Pass2 application-owned context', () => {
     );
     expect(lookup).toHaveBeenCalledTimes(1);
     expect(lookup).toHaveBeenCalledWith(evidence);
-    expect(JSON.parse(classify.mock.calls[0][0] as string)).toEqual({
-      document: 'receipt',
-      extractedEvidence: evidence,
-      lookupContext: context,
-    });
+    // The document is NOT repeated: the step carries only the validated
+    // evidence and the lookup context, after the document turn.
+    const finalStep = turns(classify).at(-1)!;
+    expect(finalStep.role).toBe('user');
+    expect(
+      JSON.parse(finalStep.content.slice(finalStep.content.indexOf('{'))),
+    ).toEqual({ extractedEvidence: evidence, lookupContext: context });
     expect(result).toMatchObject({
       ok: true,
       result: {
@@ -530,7 +556,7 @@ describe('Pass2 application-owned context', () => {
     expect(outcome.result.customer_proposal).toBeUndefined();
   });
 
-  it('forwards organization/direction context to both model phases', async () => {
+  it('gives the agents the stable org identity, and the per-document direction only in step turns', async () => {
     const ctx = {
       orgContext: {
         name: 'Buyer',
@@ -544,14 +570,17 @@ describe('Pass2 application-owned context', () => {
       'invoice',
       ctx as unknown as Parameters<Pass2AgentService['classify']>[1],
     );
-    expect(factory.buildTriageEnrichmentAgent).toHaveBeenCalledWith({
-      ...ctx.orgContext,
-      directionHint: 'outgoing',
-    });
-    expect(factory.buildTriageClassificationAgent).toHaveBeenCalledWith({
-      ...ctx.orgContext,
-      directionHint: 'outgoing',
-    });
+    // The system prompt is built from the identity alone, so it stays the
+    // same for incoming and outgoing documents.
+    expect(factory.buildTriageEnrichmentAgent).toHaveBeenCalledWith(
+      ctx.orgContext,
+    );
+    expect(factory.buildTriageClassificationAgent).toHaveBeenCalledWith(
+      ctx.orgContext,
+    );
+    expect(turns(extract).at(-1)!.content).toContain('direction="outgoing"');
+    expect(turns(classify).at(-1)!.content).toContain('direction="outgoing"');
+    expect(turns(extract)[0].content).not.toContain('direction=');
   });
 });
 
@@ -566,6 +595,7 @@ describe('Pass2 model refusal and the application-owned relevance gate', () => {
     buildTriageEnrichmentAgent: jest.fn(),
     buildTriageClassificationAgent: jest.fn(),
     resolveTriageContext: lookup,
+    resolveTriageStepInstructions: jest.fn(),
   };
   let service: Pass2AgentService;
   beforeEach(() => {
@@ -585,6 +615,7 @@ describe('Pass2 model refusal and the application-owned relevance gate', () => {
     lookup.mockResolvedValue(context);
     extract.mockResolvedValue({ object: evidence });
     classify.mockResolvedValue({ object: classification });
+    factory.resolveTriageStepInstructions.mockResolvedValue(steps);
     service = new Pass2AgentService(factory as unknown as MastraService);
   });
 
@@ -880,7 +911,78 @@ describe('Pass2 model refusal and the application-owned relevance gate', () => {
       name: 'Buyer',
       vatNumber: 'EE100000002',
       iban: null,
-      directionHint: 'outgoing',
     });
+    const gateStep = turns(relevance).at(-1)!.content;
+    expect(gateStep).toContain(RELEVANCE_GATE_CONTRACT);
+    expect(gateStep).toContain('ISSUED by your organization');
+    // The gate step never carries the later steps' kind rules (issue #406).
+    expect(gateStep).not.toMatch(
+      /direction=|new_sales_invoice|customer_proposal|DOCUMENT-TYPE GUIDANCE/,
+    );
+  });
+
+  it('runs the steps as ONE conversation: all share the document prefix, classification extends evidence byte for byte, the gate branches off', async () => {
+    relevance.mockResolvedValue({
+      object: { kind: 'business_document' },
+      text: '{"kind": "business_document"}',
+    });
+    extract.mockResolvedValue({ object: evidence, text: 'EVIDENCE RAW TEXT' });
+    await service.classify('Arve 1, Kokku 91,00');
+
+    const gate = turns(relevance);
+    const extraction = turns(extract);
+    const final = turns(classify);
+    expect(gate).toHaveLength(2);
+    // Same document turn for every step.
+    expect(extraction[0]).toEqual(gate[0]);
+    // Issue #406: the gate's turn and answer never reach the later steps.
+    expect(extraction).toHaveLength(2);
+    expect(JSON.stringify(final)).not.toContain('business_document');
+    expect(JSON.stringify(final)).not.toContain('relevance gate');
+    // Classification extends the evidence request, carrying the model's own
+    // generated text verbatim.
+    expect(final.slice(0, 2)).toEqual(extraction);
+    expect(final[2]).toEqual({
+      role: 'assistant',
+      content: 'EVIDENCE RAW TEXT',
+    });
+    expect(final).toHaveLength(4);
+  });
+
+  it('restates every rule the classification step relies on instead of pointing back at the evidence step', async () => {
+    await service.classify('Ettemaksuarve 7, Kokku 91,00', {
+      orgContext: { name: 'Buyer', vatNumber: 'EE100000002', iban: null },
+      directionHint: 'incoming',
+    });
+    const finalStep = turns(classify).at(-1)!.content;
+    // document_type is produced only here, so its plugin guidance must be here.
+    expect(finalStep).toContain('DOCUMENT-TYPE GUIDANCE (test)');
+    expect(finalStep).toContain(
+      'Judge accounting relevance from the whole document',
+    );
+    expect(finalStep).toContain('CLASSIFICATION STEP PROMPT');
+    expect(finalStep).toMatch(/`category` field MUST be EXACTLY ONE/);
+    expect(finalStep).toContain('direction="incoming"');
+    expect(finalStep).not.toMatch(/still apply/);
+    const evidenceStep = turns(extract).at(-1)!.content;
+    expect(evidenceStep).toContain('DOCUMENT-TYPE GUIDANCE (test)');
+    expect(evidenceStep).toMatch(/`category` field MUST be EXACTLY ONE/);
+  });
+
+  it('never carries a failed attempt or an unusable gate answer into the conversation', async () => {
+    relevance.mockRejectedValue(new Error('gate down'));
+    extract
+      .mockResolvedValueOnce({ object: { kind: 'garbage' }, text: 'BAD' })
+      .mockResolvedValueOnce({ object: evidence, text: 'GOOD' });
+    await service.classify('Arve 1, Kokku 91,00');
+
+    // Both extraction attempts send the same request: document + step.
+    expect(turns(extract, 0)).toHaveLength(2);
+    expect(turns(extract, 0)[0]).toEqual(turns(relevance)[0]);
+    expect(turns(extract, 1)).toEqual(turns(extract, 0));
+    const final = turns(classify);
+    expect(final.map((t) => t.content)).not.toContain('BAD');
+    expect(final.slice(0, 2)).toEqual(turns(extract, 1));
+    expect(final[2]).toEqual({ role: 'assistant', content: 'GOOD' });
   });
 });

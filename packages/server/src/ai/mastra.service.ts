@@ -6,17 +6,13 @@ import { PluginLoader } from '../plugins/plugin-loader.service';
 import { OrganizationService } from '../organization/organization.service';
 import { AgentConfigService } from './agent-config.service';
 import { CategoryService } from '../categories/category.service';
+import { OrgIdentity } from './triage-instructions';
 import {
-  withCategoryList,
-  withDocumentHints,
-  withOrgIdentity,
-  OrgIdentityContext,
-} from './triage-instructions';
+  triageSessionSystemPrompt,
+  TriageStepInstructions,
+} from './triage-session';
 import { normalizeIdentifier } from '../entities/identifier-normalization';
 import {
-  EVIDENCE_CONTRACT,
-  CLASSIFICATION_CONTEXT_CONTRACT,
-  RELEVANCE_GATE_CONTRACT,
   TriageEvidence,
   TriageContext,
   triageContextSchema,
@@ -35,6 +31,11 @@ import {
  * Automatic triage uses tool-free evidence extraction and classification.
  * Supplier context is retrieved by the application between those calls. No
  * agent can write business objects or choose whether to execute the lookup.
+ *
+ * The three triage agents form ONE conversation per document (ADR-0046, see
+ * `triage-session.ts`): they share one byte-identical system prompt and differ
+ * only in the model they run on. Step instructions are user turns after the
+ * document, so the inference server can reuse the prefilled prefix.
  *
  * The @mastra/* packages are real ESM dependencies, statically imported here and
  * resolved via `require(esm)` at runtime on Node 24. Jest's CJS runtime cannot
@@ -92,87 +93,63 @@ export class MastraService {
   }
 
   /**
-   * Build the cheap application-owned relevance-gate agent (issue #406):
-   * tool-less, tiny structured output, reusing the operator's classification
-   * MODEL choice only. The PROMPT is deliberately NOT the classification
-   * prompt: that prompt demands the full TriageResult shape and pre-judges
-   * preliminary documents, which contradicts the gate's kind-only contract.
-   * The gate carries only compatible context: the org identity line (so it can
-   * recognize the org's own outgoing invoices) and RELEVANCE_GATE_CONTRACT —
-   * no category list, no country document-type guidance, no direction-based
-   * field instructions.
+   * The relevance-gate agent of the triage session (issue #406): tool-less,
+   * tiny structured output, on the operator's classification MODEL. Its
+   * kind-only instructions are the gate step turn, never the classification
+   * rules (see `relevanceStepMessage`).
    */
-  async buildTriageRelevanceAgent(
-    orgContext?: OrgIdentityContext,
-  ): Promise<Agent> {
-    const model = await this.config.resolveModelConfig('triage_classification');
-    const base =
-      'You are the relevance gate of a bookkeeping system. ' +
-      'Answer with ONE enum value — nothing else. ' +
-      'Do not extract fields, do not pick a document type, do not propose anything.';
-    const orgIdentity = orgContext
-      ? `\n\nYOUR ORGANIZATION: name="${orgContext.name ?? 'unknown'}", VAT="${orgContext.vatNumber ?? 'unknown'}", IBAN="${orgContext.iban ?? 'unknown'}".` +
-        '\nBusiness documents ISSUED by this organization (its outgoing invoices) are business_document.'
-      : '';
-
+  async buildTriageRelevanceAgent(org?: OrgIdentity): Promise<Agent> {
     return new Agent({
       id: 'triage-relevance-agent',
       name: 'Triage Relevance Agent',
-      instructions: base + orgIdentity + '\n\n' + RELEVANCE_GATE_CONTRACT,
-      model,
+      instructions: await this.triageSystemPrompt(org),
+      model: await this.config.resolveModelConfig('triage_classification'),
     });
   }
 
-  async buildTriageEnrichmentAgent(
-    orgContext?: OrgIdentityContext,
-  ): Promise<Agent> {
-    const instructions =
-      await this.config.resolveInstructions('triage_enrichment');
-    const model = await this.config.resolveModelConfig('triage_enrichment');
-    const categories = await this.categoryService.list();
-    const org = await this.organizationService.getOrganization();
-    const plugin = this.pluginLoader.resolve(org.country);
-    const withHints = withDocumentHints(
-      withCategoryList(instructions, categories),
-      plugin.getDocumentClassificationHints(),
-    );
-    const finalInstructions = orgContext
-      ? withOrgIdentity(withHints, orgContext)
-      : withHints;
-
+  async buildTriageEnrichmentAgent(org?: OrgIdentity): Promise<Agent> {
     return new Agent({
       id: 'triage-enrichment-agent',
       name: 'Triage Enrichment Agent',
-      instructions: finalInstructions + '\n\n' + EVIDENCE_CONTRACT,
-      model,
+      instructions: await this.triageSystemPrompt(org),
+      model: await this.config.resolveModelConfig('triage_enrichment'),
     });
   }
 
-  async buildTriageClassificationAgent(
-    orgContext?: OrgIdentityContext,
-  ): Promise<Agent> {
-    const instructions = await this.config.resolveInstructions(
-      'triage_classification',
-    );
-    const model = await this.config.resolveModelConfig('triage_classification');
-    const categories = await this.categoryService.list();
-    const org = await this.organizationService.getOrganization();
-    const plugin = this.pluginLoader.resolve(org.country);
-    const withHints = withDocumentHints(
-      withCategoryList(instructions, categories),
-      plugin.getDocumentClassificationHints(),
-    );
-    const finalInstructions = orgContext
-      ? withOrgIdentity(withHints, orgContext)
-      : withHints;
-
+  async buildTriageClassificationAgent(org?: OrgIdentity): Promise<Agent> {
     return new Agent({
       id: 'triage-classification-agent',
       name: 'Triage Classification Agent',
-      instructions:
-        finalInstructions + '\n\n' + CLASSIFICATION_CONTEXT_CONTRACT,
-      model,
+      instructions: await this.triageSystemPrompt(org),
+      model: await this.config.resolveModelConfig('triage_classification'),
     });
+  }
+
+  /**
+   * The step instructions of the triage session: the operator-overridable
+   * `prompt.triage_enrichment` / `prompt.triage_classification` texts and the
+   * active country plugin's document hints. They are sent as user turns after
+   * the document, never in the shared system prompt.
+   */
+  async resolveTriageStepInstructions(): Promise<TriageStepInstructions> {
+    const [evidence, classification, org, categories] = await Promise.all([
+      this.config.resolveInstructions('triage_enrichment'),
+      this.config.resolveInstructions('triage_classification'),
+      this.organizationService.getOrganization(),
+      this.categoryService.list(),
+    ]);
+    return {
+      evidence,
+      classification,
+      documentHints: this.pluginLoader
+        .resolve(org.country)
+        .getDocumentClassificationHints(),
+      hasCategories: categories.length > 0,
+    };
+  }
+
+  private async triageSystemPrompt(org?: OrgIdentity): Promise<string> {
+    return triageSessionSystemPrompt(await this.categoryService.list(), org);
   }
 
   /**

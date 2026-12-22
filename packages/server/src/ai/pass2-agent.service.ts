@@ -10,7 +10,6 @@ import {
 import { normalizeIdentifier } from '../entities/identifier-normalization';
 import { withCanonicalLabelValueView } from '../intake/label-value-view';
 import {
-  classificationPrompt,
   enrichmentFromContext,
   triageEvidenceSchema,
   triageContextSchema,
@@ -25,7 +24,16 @@ import {
   TriageResult,
   Pass2Enrichment,
 } from '../triage/types';
-import { OrgIdentityContext } from './triage-instructions';
+import { OrgIdentity } from './triage-instructions';
+import {
+  assistantTurn,
+  classificationStepMessage,
+  documentMessage,
+  evidenceStepMessage,
+  relevanceStepMessage,
+  TriageMessage,
+  TriageStepInstructions,
+} from './triage-session';
 
 /** A validated gate rejection: the normal not_a_document classification the
  *  workflow routes to needs_triage with the standard human reason. Built via
@@ -161,11 +169,19 @@ export type Pass2Outcome = Pass2Success | Pass2Failure;
  * keeps Task 8 decoupled from that wiring.
  */
 export interface Pass2Context {
-  orgContext: Omit<OrgIdentityContext, 'directionHint'>;
+  orgContext: OrgIdentity;
   directionHint: 'incoming' | 'outgoing';
 }
 
-/** Extract evidence → application lookup → tool-free classification. */
+/**
+ * Relevance gate → extract evidence → application lookup → tool-free
+ * classification, as ONE conversation per document (ADR-0046): every request
+ * starts with the same system prompt and document turn, so they are prefilled
+ * once. The gate branches off that prefix and is never carried forward (its
+ * rules contradict the later steps', issue #406); classification extends the
+ * evidence request. Only a successful evidence answer is carried forward; a
+ * retried or failed attempt never enters the conversation.
+ */
 @Injectable()
 export class Pass2AgentService {
   private readonly logger = new Logger(Pass2AgentService.name);
@@ -177,13 +193,16 @@ export class Pass2AgentService {
     // (`5001799762Arve number:`), so a label-anchored extraction takes the
     // NEXT field's value (the date) as the invoice number and reads no total.
     // The canonical view re-associates every glued value with its own label
-    // and PRECEDES the preserved raw text, and BOTH model phases consume it —
-    // the raw OCR artifact stays persisted untouched (ADR-0024). Text with no
-    // glued junction is passed through byte-for-byte.
+    // and PRECEDES the preserved raw text. It is the session's one document
+    // turn, so every step — the relevance gate included — reads the same
+    // bytes; the raw OCR artifact stays persisted untouched (ADR-0024). Text
+    // with no glued junction is passed through byte-for-byte.
     const documentText = withCanonicalLabelValueView(markdown);
-    const orgIdentityContext: OrgIdentityContext | undefined = ctx
-      ? { ...ctx.orgContext, directionHint: ctx.directionHint }
-      : undefined;
+    const org: OrgIdentity | undefined = ctx?.orgContext;
+    const direction = ctx?.directionHint;
+    // The conversation so far. Starts with the document; the evidence step
+    // appends its instruction and the model's own answer.
+    const session: TriageMessage[] = [documentMessage(documentText)];
     // ── Cheap application-owned relevance gate (issue #406) ───────
     // Run BEFORE the expensive enrichment/classification pipeline so obvious
     // non-business files (privacy policies, terms of sale, marketing — the
@@ -193,15 +212,17 @@ export class Pass2AgentService {
     // refused, failed gate) proceeds to the full pipeline, so the gate can
     // never fabricate a classification and order/proforma/non-postable routing
     // invariants are preserved downstream.
-    if ((await this.relevanceGate(markdown, orgIdentityContext)) === 'reject') {
+    if ((await this.relevanceGate(session, org)) === 'reject') {
       return { ok: true, result: gateRejectedResult() };
     }
     let extractionAgent: Awaited<
       ReturnType<MastraService['buildTriageEnrichmentAgent']>
     >;
+    let steps: TriageStepInstructions;
     try {
+      steps = await this.mastraService.resolveTriageStepInstructions();
       extractionAgent =
-        await this.mastraService.buildTriageEnrichmentAgent(orgIdentityContext);
+        await this.mastraService.buildTriageEnrichmentAgent(org);
     } catch (error) {
       return {
         ok: false,
@@ -209,6 +230,7 @@ export class Pass2AgentService {
         detail: `evidence agent unavailable: ${String(error)}`,
       };
     }
+    const evidenceStep = evidenceStepMessage(steps, direction);
     let evidence: TriageEvidence | undefined;
     let evidenceFailure: Pass2Failure = {
       ok: false,
@@ -219,7 +241,7 @@ export class Pass2AgentService {
       const signal = AbortSignal.timeout(AI_REQUEST_TIMEOUT_MS);
       try {
         const response = await extractionAgent.generate(
-          JSON.stringify({ document: documentText }),
+          [...session, evidenceStep],
           {
             structuredOutput: { schema: triageEvidenceSchema },
             modelSettings: { temperature: 0, maxOutputTokens: 4096 },
@@ -248,6 +270,7 @@ export class Pass2AgentService {
         const parsed = triageEvidenceSchema.safeParse(response.object);
         if (parsed.success) {
           evidence = parsed.data;
+          session.push(evidenceStep, assistantTurn(response));
           break;
         }
         evidenceFailure = {
@@ -295,10 +318,7 @@ export class Pass2AgentService {
       ReturnType<MastraService['buildTriageClassificationAgent']>
     >;
     try {
-      agent =
-        await this.mastraService.buildTriageClassificationAgent(
-          orgIdentityContext,
-        );
+      agent = await this.mastraService.buildTriageClassificationAgent(org);
     } catch (error) {
       return {
         ok: false,
@@ -306,6 +326,12 @@ export class Pass2AgentService {
         detail: `Classification agent unavailable: ${String(error)}`,
       };
     }
+    const classificationStep = classificationStepMessage(
+      steps,
+      evidence,
+      context,
+      direction,
+    );
     let failure: Pass2Failure = {
       ok: false,
       category: 'invalid-output',
@@ -315,7 +341,7 @@ export class Pass2AgentService {
       const signal = AbortSignal.timeout(AI_REQUEST_TIMEOUT_MS);
       try {
         const response = await agent.generate(
-          classificationPrompt(documentText, evidence, context),
+          [...session, classificationStep],
           {
             structuredOutput: { schema: classificationOutputSchema },
             modelSettings: { temperature: 0, maxOutputTokens: 4096 },
@@ -481,14 +507,15 @@ export class Pass2AgentService {
    * missing still gets the ordinary refusal/evidence handling downstream.
    */
   private async relevanceGate(
-    markdown: string,
-    orgIdentityContext: OrgIdentityContext | undefined,
+    session: readonly TriageMessage[],
+    org: OrgIdentity | undefined,
   ): Promise<'reject' | 'proceed'> {
+    const proceed = 'proceed';
     try {
-      const agent =
-        await this.mastraService.buildTriageRelevanceAgent(orgIdentityContext);
+      const agent = await this.mastraService.buildTriageRelevanceAgent(org);
+      const step = relevanceStepMessage(org !== undefined);
       const signal = AbortSignal.timeout(AI_REQUEST_TIMEOUT_MS);
-      const response = await agent.generate(markdown, {
+      const response = await agent.generate([...session, step], {
         structuredOutput: { schema: triageRelevanceSchema },
         modelSettings: { temperature: 0, maxOutputTokens: 512 },
         abortSignal: signal,
@@ -501,8 +528,8 @@ export class Pass2AgentService {
         processorFailure(response) ||
         isModelRefusal(response.finishReason)
       )
-        return 'proceed';
-      if (response.error) return 'proceed';
+        return proceed;
+      if (response.error) return proceed;
       const parsed = triageRelevanceSchema.safeParse(response.object);
       if (parsed.success && parsed.data.kind === 'not_a_document') {
         this.logger.warn(
@@ -510,12 +537,14 @@ export class Pass2AgentService {
         );
         return 'reject';
       }
-      return 'proceed';
+      // The gate's answer is NOT carried into the conversation: its kind-only
+      // rules would steer the evidence step (issue #406).
+      return proceed;
     } catch (error) {
       this.logger.debug(
         `Relevance gate unavailable — proceeding with the full pipeline: ${String(error)}`,
       );
-      return 'proceed';
+      return proceed;
     }
   }
 }
