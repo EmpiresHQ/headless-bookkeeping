@@ -57,3 +57,54 @@ These use historical prompt/schema snapshots; passing them is not evidence that
 production triage works. Automatic triage no longer relies on tool calling.
 See `.env.example` for endpoint variable names. `npm run eval:view` opens the
 promptfoo report; pipeline reports are standalone JSON.
+
+## Settlement FX regression corpus (#403)
+
+The six `fx403-` triage cases use synthetic Danish receipts with the amounts
+reported in #403. They check original DKK gross/VAT, receipt date versus booking
+date, paid versus outstanding amounts, missing supplier identifiers, mixed
+receipt/bank evidence and an injected merchant instruction. In particular, a
+Danish VAT marking must not become an invented reverse-charge marking. These
+are extraction assertions; legal VAT treatment is tested in the kernel suite.
+
+```sh
+EVAL_FILTER=fx403- EVAL_REPORT=/tmp/fx403-triage.json npm run eval:triage:pipeline
+EVAL_SUITE=bank-fx EVAL_REPORT=/tmp/fx403-bank.json npm run eval:triage:pipeline
+```
+
+`bank-fx` runs the real bank-mapping agent and `buildBankIngestionWorkflow`,
+including production structured-output validation and deterministic CSV
+transformation, on all four reported amounts. It stops before persistence. A
+successful workflow is not enough to pass: the output must retain original
+currency/amount, actual rate, principal and fee. Its report retains the inferred
+mapping and transformed transactions so a schema/parser limitation can be
+separated from an inference failure. `EVAL_FILTER` and `EVAL_REPEATS` apply to
+the triage suite only; `bank-fx` makes one workflow run.
+
+The descriptions are **synthetic**, not copies of the original LHV CSV. The
+runner uses this checkout's default production prompts and schemas against the
+configured live model endpoint, not the deployed bookkeeping application's
+write API. It neither posts expenses nor imports statements.
+
+The kernel side of #403 (bank settlement facts, fee kept apart from the
+principal, realised FX) is covered by the unit tests that came with #412. This
+corpus checks only what the live model reads.
+
+### Diagnosing a live eval failure
+
+Select exact cases in a fixed order with `EVAL_CASES` (comma-separated IDs).
+`EVAL_TRACE` appends per-attempt extraction/classification timings, abort
+state, finish reason, tripwire reason, synthetic output and whitelisted HTTP
+timing fields to JSONL. It never records request headers or model secrets.
+Use a fresh trace filename for each run.
+
+For a **LiteLLM** endpoint, `EVAL_BYPASS_CACHE=1` adds per-request
+`cache: {"no-cache": true, "no-store": true}`. This bypasses the gateway's
+response cache without changing global settings, prompts or model selection;
+it does not disable the model server's prompt/KV cache.
+
+```sh
+EVAL_CASES=fx403-bank-note-injection,fx403-next-house-paid-dkk \
+EVAL_BYPASS_CACHE=1 EVAL_TRACE=/tmp/fx403-trace.jsonl \
+EVAL_REPORT=/tmp/fx403-uncached.json npm run eval:triage:pipeline
+```
