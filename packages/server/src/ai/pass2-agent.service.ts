@@ -7,6 +7,7 @@ import {
   CLASSIFICATION_MAX_ATTEMPTS,
   EVIDENCE_MAX_ATTEMPTS,
 } from './generation-limits';
+import { countryFromVatNumber } from './vat-country';
 import { withCanonicalLabelValueView } from '../intake/label-value-view';
 import {
   classificationPrompt,
@@ -265,6 +266,24 @@ export class Pass2AgentService {
       }
     }
     if (!evidence) return evidenceFailure;
+    // A country the document states only as its VAT number prefix. Never from
+    // our own number, which the model can mistake for the seller's.
+    if (
+      !evidence.evidence.country &&
+      evidence.evidence.registrationKey !== ctx?.orgContext.vatNumber
+    ) {
+      const country = countryFromVatNumber(evidence.evidence.registrationKey);
+      if (country) {
+        evidence = {
+          ...evidence,
+          evidence: {
+            ...evidence.evidence,
+            country:
+              triageEvidenceSchema.shape.evidence.shape.country.parse(country),
+          },
+        };
+      }
+    }
 
     let context: TriageContext;
     try {

@@ -149,4 +149,19 @@ describe('reconcileClassification', () => {
     expect(reconcileClassification(result, evidence(), unmatched)).toBeNull();
     expect(result.supplier_proposal).toEqual(createProposal('IE4143435AH'));
   });
+
+  it('rejects a customer id, which only the model can have invented', () => {
+    expect(
+      reconcileClassification(
+        classification({
+          kind: 'new_sales_invoice',
+          customer_proposal: { mode: 'match', match_entity_id: 12 },
+        }),
+        evidence({}, 'new_sales_invoice'),
+        unmatched,
+      ),
+    ).toBe(
+      'Model proposed an existing customer, but no customer lookup exists',
+    );
+  });
 });

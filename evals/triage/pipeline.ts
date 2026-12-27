@@ -5,6 +5,7 @@ import 'reflect-metadata';
 import { runBankFxEval } from './bank-fx';
 import { traceAgent, installTransportDiagnostics } from './diagnostics/trace';
 import { writeFileSync } from 'node:fs';
+import { AgentConfigService } from '../../packages/server/src/ai/agent-config.service';
 import { MastraService } from '../../packages/server/src/ai/mastra.service';
 import { Pass2AgentService } from '../../packages/server/src/ai/pass2-agent.service';
 import {
@@ -46,7 +47,9 @@ async function main() {
         base_currency: 'EUR',
       }),
     } as never,
-    {
+    // The real service builds the model exactly as production does
+    // (resolveAgentModel); only its two settings reads are replaced.
+    Object.assign(new AgentConfigService(undefined as never), {
       resolveInstructions: async (key: AgentKey) => AGENT_PROMPTS[key],
       resolveModelConfig: async (): Promise<ModelConfig> => ({
         id: (EVAL_MODEL.includes('/')
@@ -55,7 +58,7 @@ async function main() {
         url: EVAL_BASE_URL,
         apiKey: OPENAI_API_KEY,
       }),
-    } as never,
+    }),
     {
       list: async () => categories,
       isValid: async (key: string) => categories.some((c) => c.key === key),

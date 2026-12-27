@@ -108,3 +108,26 @@ EVAL_CASES=fx403-bank-note-injection,fx403-next-house-paid-dkk \
 EVAL_BYPASS_CACHE=1 EVAL_TRACE=/tmp/fx403-trace.jsonl \
 EVAL_REPORT=/tmp/fx403-uncached.json npm run eval:triage:pipeline
 ```
+
+## Real documents (`real-corpus.mjs`)
+
+Uploads real documents to a fresh instance of the production image and compares
+the drafted expense with what was actually posted. The instance knows our
+organisation and suppliers but has no expense history, so category accuracy is
+measured without that hint.
+
+The corpus is private financial data and **must never enter this public
+repository**. It lives on the dev host in `~/.local/share/hbk-evals/corpus`
+(`build_corpus.py` there rebuilds it from a copy of the production database).
+
+```sh
+docker build -t app-corpus -f packages/server/Dockerfile .
+docker run --rm --network host -v ~/.local/share/hbk-evals/corpus:/corpus \
+  -v $PWD/evals/triage/real-corpus.mjs:/app/real-corpus.mjs:ro \
+  -e EVAL_BASE_URL -e EVAL_MODEL -e OPENAI_API_KEY -e EVAL_RUN=name \
+  app-corpus node real-corpus.mjs
+```
+
+Stdout has ids and field names only; values are in `corpus/runs/`. Images and
+PDFs without a text layer also need the `openai/ocr` model on the key. LiteLLM
+caches responses, so an unchanged request is replayed, not re-measured.

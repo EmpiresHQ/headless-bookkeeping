@@ -245,9 +245,7 @@ export class MastraService {
    * prompt, which demands a full booking classification.
    */
   async buildTaxFactSuggestionAgent(): Promise<Agent> {
-    const model = await this.config.resolveAgentModel(
-      'triage_classification',
-    );
+    const model = await this.config.resolveAgentModel('triage_classification');
     return new Agent({
       id: 'tax-fact-suggestion-agent',
       name: 'Tax Fact Suggestion Agent',

@@ -98,6 +98,52 @@ describe('failed purchase amount evidence (issue #405)', () => {
     expect(classify).toHaveBeenCalledTimes(1);
   });
 
+  const noCountry = {
+    ...evidence,
+    evidence: { ...evidence.evidence, country: null },
+  };
+
+  it('takes a missing seller country from the VAT number prefix', async () => {
+    extract.mockResolvedValue({ object: noCountry });
+    lookup.mockResolvedValue({
+      supplier: { resolution: 'unmatched' },
+      classificationMemory: [],
+    });
+    classify.mockResolvedValue({
+      object: {
+        ...classification,
+        supplier_proposal: {
+          mode: 'create',
+          create_name: 'Seller',
+          create_country: 'EE',
+          create_registration_key: 'EE100000001',
+        },
+      },
+    });
+    expect(await service.classify('Arve, KMKR nr EE100000001')).toMatchObject({
+      ok: true,
+    });
+    expect(lookup).toHaveBeenCalledWith(
+      expect.objectContaining({
+        evidence: expect.objectContaining({ country: 'EE' }),
+      }),
+    );
+  });
+
+  it('does not take a country from our own VAT number', async () => {
+    extract.mockResolvedValue({ object: noCountry });
+    lookup.mockResolvedValue({
+      supplier: { resolution: 'unmatched' },
+      classificationMemory: [],
+    });
+    expect(
+      await service.classify('Arve', {
+        directionHint: 'incoming',
+        orgContext: { name: 'Us', vatNumber: 'EE100000001', iban: null },
+      }),
+    ).toMatchObject({ ok: false, category: 'context-failed' });
+  });
+
   it.each(['new_expense', 'new_sales_invoice'])(
     'never accepts a null tax date for %s',
     async (kind) => {

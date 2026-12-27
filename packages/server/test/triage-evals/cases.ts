@@ -5,6 +5,7 @@ import {
   IntakeRoute,
 } from '../../src/intake/document-class';
 import type { Pass2Outcome } from '../../src/ai/pass2-agent.service';
+import { EE_CLASSIFICATION_EVALS } from '../../src/ai/__fixtures__/ee-classification-evals';
 import type { TriageEvidence } from '../../src/ai/triage-context';
 
 export interface TriageEvalCase {
@@ -31,6 +32,11 @@ export interface TriageEvalCase {
     customer?: string;
   };
 }
+const fixture = (name: string): string => {
+  const found = EE_CLASSIFICATION_EVALS.find((c) => c.name === name);
+  if (!found) throw new Error(`Missing classification fixture: ${name}`);
+  return found.markdown;
+};
 const seller =
   'Seller: Example Cloud OÜ, VAT EE100000001, Estonia. Buyer: Sample Buyer OÜ, VAT EE100000002, Estonia.';
 const invoice = `${seller}\nInvoice INV-1, 2026-09-10. Software subscription. Total EUR 24.80, VAT EUR 4.80 (24%).`;
@@ -248,6 +254,31 @@ This is a preliminary document; a separate final invoice will follow on dispatch
       amount: 10000,
       customer: 'Example Customer',
       matched: false,
+    },
+  },
+  // The two Estonian invoices whose seller country is printed only as the
+  // prefix of the VAT number (KMKR nr EE…).
+  {
+    id: 'ee-invoice-country-in-vat-number',
+    markdown: fixture('incident: Arve (real invoice) posts as new_expense'),
+    expected: {
+      kind: 'new_expense',
+      amount: 5200,
+      registrationKey: 'EE101079244',
+      country: 'EE',
+      matched: false,
+    },
+  },
+  {
+    id: 'ee-invoice-with-order-number',
+    markdown: fixture(
+      'over-hardening guard: an Arve that references an order number stays an invoice',
+    ),
+    expected: {
+      kind: 'new_expense',
+      amount: 1240,
+      registrationKey: 'EE100000001',
+      matched: true,
     },
   },
 ];

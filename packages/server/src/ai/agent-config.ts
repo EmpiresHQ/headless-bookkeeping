@@ -63,7 +63,10 @@ const TRIAGE_OUTPUT_GUIDANCE =
   'postal address. Use null for any identifier the document does not print; ' +
   'NEVER invent or guess a registration key (a fabricated key creates a ' +
   'duplicate supplier). Never mix the two modes. Omit supplier_proposal ' +
-  'entirely only if you cannot determine the supplier at all.';
+  'entirely only if you cannot determine the supplier at all. ' +
+  'customer_proposal (outgoing invoices) is ALWAYS { mode: "create", ' +
+  'create_name, create_country, ... }: the application looks up no customers, ' +
+  'so never use mode "match" for a customer.';
 
 /**
  * What an Agent's `model` is given. A bare provider/model id (resolved by

@@ -1,4 +1,4 @@
-import { triageResultSchema } from '../triage/types';
+import { supplierProposalSchema, triageResultSchema } from '../triage/types';
 
 /**
  * The model's transport shape permits "not applicable" nulls. Mastra validates
@@ -11,7 +11,9 @@ import { triageResultSchema } from '../triage/types';
 export const classificationOutputSchema = triageResultSchema.extend({
   tax_point_date: triageResultSchema.shape.tax_point_date.nullable(),
   supplier_proposal: triageResultSchema.shape.supplier_proposal.nullable(),
-  customer_proposal: triageResultSchema.shape.customer_proposal.nullable(),
+  // No customer lookup exists, so the model has no id to match against: a
+  // customer is only ever proposed for creation by the operator.
+  customer_proposal: supplierProposalSchema.options[1].nullable().optional(),
 });
 
 export function parseClassificationOutput(input: unknown) {
