@@ -2,6 +2,8 @@
  * All business reads use synthetic fixtures; there is no database or write path.
  */
 import 'reflect-metadata';
+import { runBankFxEval } from './bank-fx';
+import { traceAgent, installTransportDiagnostics } from './diagnostics/trace';
 import { writeFileSync } from 'node:fs';
 import { MastraService } from '../../packages/server/src/ai/mastra.service';
 import { Pass2AgentService } from '../../packages/server/src/ai/pass2-agent.service';
@@ -59,6 +61,27 @@ async function main() {
       isValid: async (key: string) => categories.some((c) => c.key === key),
     } as never,
   );
+  let activeCase = 'bank-fx';
+  installTransportDiagnostics(() => activeCase);
+  const enrichmentBuilder = factory.buildTriageEnrichmentAgent.bind(factory);
+  factory.buildTriageEnrichmentAgent = async (...args) =>
+    traceAgent(
+      await enrichmentBuilder(...args),
+      'extraction',
+      () => activeCase,
+    );
+  const classificationBuilder =
+    factory.buildTriageClassificationAgent.bind(factory);
+  factory.buildTriageClassificationAgent = async (...args) =>
+    traceAgent(
+      await classificationBuilder(...args),
+      'classification',
+      () => activeCase,
+    );
+  if (process.env.EVAL_SUITE === 'bank-fx')
+    return runBankFxEval(factory, EVAL_MODEL);
+  if (process.env.EVAL_SUITE && process.env.EVAL_SUITE !== 'triage')
+    throw new Error('EVAL_SUITE must be triage or bank-fx');
   let observed: TriageEvidence | undefined;
   const resolve = factory.resolveTriageContext.bind(factory);
   factory.resolveTriageContext = async (input) => {
@@ -71,10 +94,19 @@ async function main() {
   const repetitions = Number(process.env.EVAL_REPEATS ?? 1);
   if (!Number.isInteger(repetitions) || repetitions < 1 || repetitions > 10)
     throw new Error('EVAL_REPEATS must be an integer between 1 and 10');
+  const selectedIds = process.env.EVAL_CASES?.split(',').filter(Boolean);
+  const cases = selectedIds
+    ? selectedIds.map((id) => {
+        const test = triageEvalCases.find((candidate) => candidate.id === id);
+        if (!test) throw new Error(`Unknown eval case: ${id}`);
+        return test;
+      })
+    : triageEvalCases;
   for (let repeat = 0; repeat < repetitions; repeat++) {
-    for (const test of triageEvalCases) {
+    for (const test of cases) {
       if (process.env.EVAL_FILTER && !test.id.includes(process.env.EVAL_FILTER))
         continue;
+      activeCase = test.id;
       observed = undefined;
       const start = Date.now();
       const outcome = await service.classify(test.markdown, {

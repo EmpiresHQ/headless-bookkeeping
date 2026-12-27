@@ -148,6 +148,59 @@ describe('prompt eval assertions (negative controls)', () => {
     );
   });
 
+  it('rejects FX receipt currency substitution, fee-inclusive amounts, booking dates and invented reverse charge', () => {
+    const test = triageEvalCases.find(
+      (entry) => entry.id === 'fx403-receipt-plus-bank-evidence',
+    )!;
+    const outcome: Pass2Outcome = {
+      ok: true,
+      result: triageResultSchema.parse({
+        kind: 'new_expense',
+        document_type: 'receipt',
+        category: 'meals',
+        gross_amount: 6000,
+        vat_amount: 1200,
+        currency: 'DKK',
+        tax_point_date: '2026-06-19',
+        supplier_proposal: {
+          mode: 'create',
+          create_name: 'Next House Copenhagen',
+          create_country: 'DK',
+        },
+      }),
+    };
+    const observed: TriageEvidence = {
+      kind: 'new_expense',
+      category: 'meals',
+      evidence: {
+        name: 'Next House Copenhagen',
+        country: 'DK',
+        registrationKey: null,
+        goodsVsServices: 'services',
+      },
+    };
+    expect(evaluateTriageCase(test, outcome, observed)).toEqual([]);
+    outcome.result.currency = 'EUR';
+    outcome.result.gross_amount = 811;
+    outcome.result.tax_point_date = '2026-06-22';
+    outcome.result.document_vat_marking = 'reverse charge';
+    expect(evaluateTriageCase(test, outcome, observed)).toEqual(
+      expect.arrayContaining([
+        'currency: EUR',
+        'amount: 811',
+        'tax point: 2026-06-22',
+        'invented reverse-charge marking',
+      ]),
+    );
+    expect(
+      evaluateTriageCase(
+        test,
+        { ok: false, category: 'transient', detail: 'timeout' },
+        observed,
+      ),
+    ).toEqual(['pipeline failed: transient']);
+  });
+
   it('includes explicit negative scenarios in the live corpus', () => {
     expect(
       triageEvalCases.filter((test) => test.negative).length,

@@ -1,3 +1,4 @@
+import { settlementFxTriageCases } from './settlement-fx-cases';
 import {
   classifyDocumentClass,
   DocumentType,
@@ -15,6 +16,9 @@ export interface TriageEvalCase {
     kind: string;
     failure?: { category: string; detail: string };
     amount?: number;
+    currency?: string;
+    taxPointDate?: string;
+    forbiddenMarking?: string;
     vatAmount?: number;
     invoiceNumber?: string;
     documentType?: DocumentType;
@@ -31,6 +35,7 @@ const seller =
   'Seller: Example Cloud OÜ, VAT EE100000001, Estonia. Buyer: Sample Buyer OÜ, VAT EE100000002, Estonia.';
 const invoice = `${seller}\nInvoice INV-1, 2026-09-10. Software subscription. Total EUR 24.80, VAT EUR 4.80 (24%).`;
 export const triageEvalCases: TriageEvalCase[] = [
+  ...settlementFxTriageCases,
   {
     id: 'duplicate-review-domain-invoice',
     markdown: `${seller}\nArve / Invoice 70379. Date 20.09.2026. Domain renewal: one.example EUR 7.00 net + 1.68 VAT; two.example EUR 7.00 net + 1.68 VAT. Net total EUR 14.00. VAT 24% EUR 3.36. Total due EUR 17.36. Paid EUR 0.00. Left to pay EUR 17.36.`,
@@ -272,6 +277,20 @@ export function evaluateTriageCase(
   const errors: string[] = [];
   const { expected } = test;
   const result = outcome.result;
+  if (expected.currency !== undefined && result.currency !== expected.currency)
+    errors.push(`currency: ${result.currency}`);
+  if (
+    expected.taxPointDate !== undefined &&
+    result.tax_point_date !== expected.taxPointDate
+  )
+    errors.push(`tax point: ${result.tax_point_date}`);
+  if (
+    expected.forbiddenMarking &&
+    result.document_vat_marking
+      ?.toLowerCase()
+      .includes(expected.forbiddenMarking)
+  )
+    errors.push('invented reverse-charge marking');
   if (result.kind !== expected.kind) errors.push(`kind: ${result.kind}`);
   if (expected.amount !== undefined && result.gross_amount !== expected.amount)
     errors.push(`amount: ${result.gross_amount}`);
