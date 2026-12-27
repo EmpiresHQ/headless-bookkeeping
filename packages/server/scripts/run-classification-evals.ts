@@ -76,6 +76,7 @@ import { CategoryService } from '../src/categories/category.service';
 import { AgentConfigService } from '../src/ai/agent-config.service';
 import { MastraService } from '../src/ai/mastra.service';
 import { Pass2AgentService } from '../src/ai/pass2-agent.service';
+import { fxTestProviders } from '../test/fx-fixtures';
 import { EE_CLASSIFICATION_EVALS } from '../src/ai/__fixtures__/ee-classification-evals';
 
 async function main(): Promise<void> {
@@ -115,6 +116,7 @@ async function main(): Promise<void> {
         AgentConfigService,
         MastraService,
         Pass2AgentService,
+        ...fxTestProviders(),
       ],
     }).compile();
 

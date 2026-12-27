@@ -44,6 +44,12 @@ export const KNOWN_SETTINGS: Record<string, KnownSetting> = {
       'Model id for the OCR vision endpoint (e.g. a dots.ocr model on LiteLLM)',
     validate: nonEmpty,
   },
+  'ai_model.document_analysis': {
+    description:
+      'Vision-capable model for the one-session document analysis (ADR-0046; ' +
+      'provider/model, e.g. openai/<model>). Not used by intake yet',
+    validate: nonEmpty,
+  },
   ai_base_url: {
     description:
       'OpenAI-compatible inference base URL (blank = provider default)',
@@ -59,6 +65,12 @@ export const KNOWN_SETTINGS: Record<string, KnownSetting> = {
   },
   'prompt.triage_classification': {
     description: 'Instruction override for the triage classification agent',
+    validate: nonEmpty,
+  },
+  'prompt.document_analysis': {
+    description:
+      'Instruction for the vision document-analysis session (ADR-0046). ' +
+      'Step contracts and output schemas stay in code',
     validate: nonEmpty,
   },
   'prompt.intent_classifier': {

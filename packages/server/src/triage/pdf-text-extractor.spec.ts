@@ -1,29 +1,67 @@
-import pdfParse from 'pdf-parse/lib/pdf-parse.js';
 import { PdfTextExtractor, reconstructPageText } from './pdf-text-extractor';
+import {
+  coveredScanPdf,
+  digitalInvoicePdf,
+  imageOnlyPdf,
+  letterheadPdf,
+  mixedPdf,
+  scannerOcrPdf,
+} from '../../test/pdf-fixtures';
 
-// The extractor is a thin wrapper: call pdf-parse, trim, swallow errors → ''.
-// We unit-test THAT logic with pdf-parse mocked; real pdf-parse parsing is its
-// own (trusted) concern and was verified out-of-band against a real PDF.
-jest.mock('pdf-parse/lib/pdf-parse.js');
-const mockParse = pdfParse as jest.MockedFunction<typeof pdfParse>;
+// Real pdf.js over hand-built PDFs (test/pdf-fixtures.ts).
+describe('PdfTextExtractor.readTextLayer', () => {
+  const read = (pdf: Buffer) => new PdfTextExtractor().readTextLayer(pdf);
 
-describe('PdfTextExtractor', () => {
-  afterEach(() => jest.resetAllMocks());
-
-  it('returns the trimmed extracted text on success', async () => {
-    mockParse.mockResolvedValue({
-      text: '  # Invoice\nAcme Ltd  \n',
-      numpages: 1,
-    });
-    const text = await new PdfTextExtractor().extract(Buffer.from('%PDF'));
-    expect(text).toBe('# Invoice\nAcme Ltd');
-    expect(mockParse).toHaveBeenCalledTimes(1);
+  it('returns the text of a born-digital invoice', async () => {
+    const layer = await read(digitalInvoicePdf());
+    expect(layer).toMatchObject({ kind: 'digital', pageCount: 1 });
+    if (layer.kind !== 'digital') return;
+    expect(layer.text).toContain('Invoice No 2026-117');
+    expect(layer.text).toContain('Total 372.00 EUR');
   });
 
-  it('returns empty string when extraction throws (corrupt / no text layer)', async () => {
-    mockParse.mockRejectedValue(new Error('bad XRef entry'));
-    const text = await new PdfTextExtractor().extract(Buffer.from('not a pdf'));
-    expect(text).toBe('');
+  it('keeps a letterhead page (text drawn over a full-page image) digital', async () => {
+    expect((await read(letterheadPdf())).kind).toBe('digital');
+  });
+
+  it("treats a scanner's invisible OCR layer as a scan, not as text", async () => {
+    expect(await read(scannerOcrPdf())).toEqual({
+      kind: 'scanned',
+      pageCount: 1,
+      reason: 'picture-pages',
+    });
+  });
+
+  it('treats visible text hidden under a page image as a scan', async () => {
+    expect((await read(coveredScanPdf())).kind).toBe('scanned');
+  });
+
+  it('treats an image-only PDF as a scan with no text', async () => {
+    expect(await read(imageOnlyPdf())).toEqual({
+      kind: 'scanned',
+      pageCount: 1,
+      reason: 'no-text',
+    });
+  });
+
+  it('sends a digital page with a scanned attachment to the pictures', async () => {
+    expect(await read(mixedPdf())).toMatchObject({
+      kind: 'scanned',
+      pageCount: 2,
+    });
+  });
+
+  it('reads no further than maxPages but reports the real page count', async () => {
+    const layer = await new PdfTextExtractor().readTextLayer(mixedPdf(), {
+      maxPages: 1,
+    });
+    expect(layer).toMatchObject({ kind: 'digital', pageCount: 2 });
+  });
+
+  it('returns unreadable for bytes that are not a PDF', async () => {
+    expect(await read(Buffer.from('not a pdf'))).toEqual({
+      kind: 'unreadable',
+    });
   });
 });
 

@@ -22,7 +22,15 @@ const MAX_PAGES = 20;
 export class PdfRasterizer {
   private readonly logger = new Logger(PdfRasterizer.name);
 
-  async toPngPages(pdf: Buffer): Promise<Buffer[]> {
+  /**
+   * `dpi` and `maxPages` default to the OCR path's values. A caller that must
+   * not truncate silently asks for one page more than its limit and treats a
+   * full answer as "too many pages".
+   */
+  async toPngPages(
+    pdf: Buffer,
+    opts: { dpi?: number; maxPages?: number } = {},
+  ): Promise<Buffer[]> {
     let dir: string | undefined;
     try {
       dir = await mkdtemp(join(tmpdir(), 'ocr-raster-'));
@@ -33,9 +41,9 @@ export class PdfRasterizer {
       await execFileAsync('pdftoppm', [
         '-png',
         '-r',
-        RENDER_DPI,
+        String(opts.dpi ?? RENDER_DPI),
         '-l',
-        String(MAX_PAGES),
+        String(opts.maxPages ?? MAX_PAGES),
         inPath,
         join(dir, 'page'),
       ]);
