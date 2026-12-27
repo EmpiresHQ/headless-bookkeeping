@@ -9,6 +9,8 @@ import {
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TaxFactsSheet } from './TaxFactsSheet';
+import { suggestExpenseTaxFacts } from './taxSuggestions';
+vi.mock('./taxSuggestions', () => ({ suggestExpenseTaxFacts: vi.fn() }));
 import { UnsavedChangesProvider } from '../lib/unsavedChanges';
 import { updateExpenseDraft, type ExpenseDetail } from '../api';
 vi.mock('../api', async (importOriginal) => ({
@@ -58,6 +60,239 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 describe('recorded expense tax facts', () => {
+  it('lets the operator inspect and confirm a grounded proposal before saving it', async () => {
+    vi.mocked(suggestExpenseTaxFacts).mockResolvedValue({
+      suggestions: [
+        {
+          field: 'recipientStatus',
+          value: 'taxable_business',
+          reason:
+            'The named buyer matches the saved VAT-registered organization.',
+          evidence: [
+            { source: 'document', reference: 'Buyer: Example OÜ, EE123456789' },
+            { source: 'organization', reference: 'vat_registered' },
+          ],
+        },
+      ],
+      organizationEvidence: { vat_registered: true },
+      expenseContext: { ...DETAIL, eu_vat_facts: { businessPurpose: false } },
+    });
+    mount({ eu_vat_facts: { businessPurpose: false } });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Suggest missing facts' }),
+    );
+    expect(
+      await screen.findByText(
+        'The named buyer matches the saved VAT-registered organization.',
+      ),
+    ).toBeVisible();
+    expect(screen.getByText('Buyer: Example OÜ, EE123456789')).toBeVisible();
+    expect(screen.getByText('VAT registration status: Yes')).toBeVisible();
+    expect(screen.getByLabelText('Recipient status')).toHaveValue('');
+    expect(updateExpenseDraft).not.toHaveBeenCalled();
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Confirm Recipient status: Taxable business',
+      }),
+    );
+    expect(screen.getByLabelText('Recipient status')).toHaveValue(
+      'taxable_business',
+    );
+    expect(updateExpenseDraft).not.toHaveBeenCalled();
+    save();
+    await waitFor(() =>
+      expect(updateExpenseDraft).toHaveBeenCalledWith(2, {
+        eu_vat_facts: {
+          businessPurpose: false,
+          recipientStatus: 'taxable_business',
+          evidence: [
+            expect.objectContaining({
+              fact: 'recipientStatus',
+              source: 'human',
+              reference: expect.stringContaining(
+                'Buyer: Example OÜ, EE123456789',
+              ),
+            }),
+          ],
+        },
+      }),
+    );
+  });
+
+  it('removes a suggestion confirmation if the operator changes that value before saving', async () => {
+    vi.mocked(suggestExpenseTaxFacts).mockResolvedValue({
+      expenseContext: {
+        ...DETAIL,
+        eu_vat_facts: {
+          evidence: [
+            {
+              fact: 'businessPurpose',
+              source: 'document',
+              reference: 'Consulting',
+            },
+          ],
+        },
+      },
+      suggestions: [
+        {
+          field: 'recipientStatus',
+          value: 'taxable_business',
+          reason: 'Buyer matches organization',
+          evidence: [{ source: 'document', reference: 'Buyer: Example OÜ' }],
+        },
+      ],
+    });
+    mount({
+      eu_vat_facts: {
+        evidence: [
+          {
+            fact: 'businessPurpose',
+            source: 'document',
+            reference: 'Consulting',
+          },
+        ],
+      },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Suggest missing facts' }),
+    );
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: 'Confirm Recipient status: Taxable business',
+      }),
+    );
+    select('Recipient status', 'non_taxable');
+    save();
+    await waitFor(() =>
+      expect(updateExpenseDraft).toHaveBeenCalledWith(2, {
+        eu_vat_facts: {
+          recipientStatus: 'non_taxable',
+          evidence: [
+            {
+              fact: 'businessPurpose',
+              source: 'document',
+              reference: 'Consulting',
+            },
+            {
+              fact: 'recipientStatus',
+              source: 'human',
+              reference: expect.stringContaining(
+                'human_edit_ai_tax_fact_suggestion_v1',
+              ),
+              confirmedAt: expect.any(String),
+            },
+          ],
+        },
+      }),
+    );
+  });
+  it('keeps recorded false and a value entered while suggestions are loading', async () => {
+    let resolve!: (
+      value: Awaited<ReturnType<typeof suggestExpenseTaxFacts>>,
+    ) => void;
+    vi.mocked(suggestExpenseTaxFacts).mockReturnValue(
+      new Promise((r) => {
+        resolve = r;
+      }),
+    );
+    mount({ eu_vat_facts: { businessPurpose: false, supplyType: 'goods' } });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Suggest missing facts' }),
+    );
+    select('Recipient status', 'non_taxable');
+    resolve({
+      expenseContext: {
+        ...DETAIL,
+        eu_vat_facts: { businessPurpose: false, supplyType: 'goods' },
+      },
+      suggestions: [
+        {
+          field: 'recipientStatus',
+          value: 'taxable_business',
+          reason: 'Old proposal',
+          evidence: [{ source: 'document', reference: 'Buyer' }],
+        },
+        {
+          field: 'supplyType',
+          value: 'services',
+          reason: 'Conflicting proposal',
+          evidence: [{ source: 'document', reference: 'Business' }],
+        },
+      ],
+    });
+    await screen.findByText(
+      'No remaining suggestions for empty fields. Review your changes and save.',
+    );
+    expect(
+      screen.queryByRole('button', { name: /Confirm / }),
+    ).not.toBeInTheDocument();
+    save();
+    await waitFor(() =>
+      expect(updateExpenseDraft).toHaveBeenCalledWith(2, {
+        eu_vat_facts: {
+          businessPurpose: false,
+          supplyType: 'goods',
+          recipientStatus: 'non_taxable',
+        },
+      }),
+    );
+  });
+  it('keeps manual edits after a failed request and allows a deliberate retry', async () => {
+    vi.mocked(suggestExpenseTaxFacts)
+      .mockRejectedValueOnce(
+        new Error('Source document changed. Request again.'),
+      )
+      .mockResolvedValueOnce({
+        suggestions: [],
+        unavailableReason: 'No readable source document.',
+      });
+    mount();
+    select('Recipient status', 'non_taxable');
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Suggest missing facts' }),
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Source document changed',
+    );
+    expect(screen.getByLabelText('Recipient status')).toHaveValue(
+      'non_taxable',
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Suggest missing facts' }),
+    );
+    expect(
+      await screen.findByText('No readable source document.'),
+    ).toBeVisible();
+    expect(updateExpenseDraft).not.toHaveBeenCalled();
+  });
+  it('preserves existing document and human evidence when a recorded value is changed and restored', async () => {
+    const evidence = [
+      {
+        fact: 'recipientStatus',
+        source: 'document' as const,
+        reference: 'Original buyer registration',
+      },
+      {
+        fact: 'recipientStatus',
+        source: 'human' as const,
+        reference: 'Confirmed with accountant',
+      },
+    ];
+    mount({ eu_vat_facts: { recipientStatus: 'taxable_business', evidence } });
+    select('Recipient status', 'non_taxable');
+    select('Recipient status', 'taxable_business');
+    select('Supply type', 'services');
+    save();
+    await waitFor(() =>
+      expect(updateExpenseDraft).toHaveBeenCalledWith(2, {
+        eu_vat_facts: {
+          recipientStatus: 'taxable_business',
+          supplyType: 'services',
+          evidence,
+        },
+      }),
+    );
+  });
   it('records hire facts requested by the preview without calculating a tax treatment', async () => {
     mount({ eu_vat_facts: { supplyType: 'services' } });
     fireEvent.click(screen.getByText('Special service facts'));

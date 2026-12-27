@@ -8,6 +8,7 @@ import {
   AGENT_DEFAULT_OPTIONS,
   AgentConfigService,
 } from './agent-config.service';
+import { TAX_FACT_SUGGESTION_INSTRUCTIONS } from './tax-fact-suggestions/tax-fact-suggestion.schema';
 import { CategoryService } from '../categories/category.service';
 import {
   withCategoryList,
@@ -233,6 +234,27 @@ export class MastraService {
   /** The category keys the analysis session's answers must use. */
   async documentAnalysisCategoryKeys(): Promise<string[]> {
     return (await this.categoryService.list()).map((c) => c.key);
+  }
+
+  /**
+   * Build the tax-fact SUGGESTION agent fresh from current settings.
+   *
+   * Tool-less and read-only: it only PROPOSES EuVatFacts observations for a
+   * human to confirm. It reuses the operator's `triage_classification` model
+   * choice (the same inference endpoint/model as triage) but NOT that agent's
+   * prompt, which demands a full booking classification.
+   */
+  async buildTaxFactSuggestionAgent(): Promise<Agent> {
+    const model = await this.config.resolveAgentModel(
+      'triage_classification',
+    );
+    return new Agent({
+      id: 'tax-fact-suggestion-agent',
+      name: 'Tax Fact Suggestion Agent',
+      instructions: TAX_FACT_SUGGESTION_INSTRUCTIONS,
+      model,
+      defaultOptions: AGENT_DEFAULT_OPTIONS,
+    });
   }
 
   /**
