@@ -3,6 +3,8 @@
 ## Status
 Accepted (2026-06-10). Supersedes the original revision of this ADR, which chose a Docling sidecar (see History).
 
+To be superseded by [ADR-0046](0046-single-vision-document-analysis-session.md) (accepted 2026-12-04, not yet implemented). This ADR describes the running code until new processing switches.
+
 ## Context
 Pass-1 (ADR-0024) turns a Document into markdown for Pass-2 to classify. The
 target deployment is a **$5 VPS (≈1 GB RAM, 1 vCPU)**. Documents are a mix of
@@ -67,3 +69,11 @@ untouched and engine-agnostic.
 - 2026-06-10 (earlier): chose Docling via a `docling-serve` CPU sidecar, with a
   `DoclingTranscriber` HTTP adapter. Reverted the same day once the $5 VPS RAM
   constraint surfaced — Docling cannot load on the target host.
+- 2026-12-04: [ADR-0046](0046-single-vision-document-analysis-session.md) accepted as
+  the target. After its switch, new processing no longer transcribes: the
+  mime-routed `DocumentTranscriber`, the `pdf-parse` text-layer route, the
+  external OCR model and `ai_model.ocr` are removed from intake. What stays is
+  in-process page rasterisation with `pdftoppm` — now preparing images for the
+  analysis model — and with it the requirement that the runtime image carries
+  substitute fonts. Removing the shared external OCR service for other clients
+  is separate infrastructure work.

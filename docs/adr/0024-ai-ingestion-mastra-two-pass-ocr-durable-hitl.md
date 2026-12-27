@@ -32,3 +32,23 @@ Both waits are durable on-disk (Approval / AuditFinding rows) and reboot-safe; t
 **`@earendil-works/pi-agent-core`** (lean, MIT) was evaluated and **rejected**: it has no first-class structured output (only a forced-tool workaround) and no durable suspend/resume (you build it on your own state) — both central to a human-approval product. **Mastra** provides both out of the box and is Zod-native (matching the kernel's W3 schemas), with a workflow engine that fits the 2-pass spine. (v1 does not exercise Mastra's `suspend()`; durable HITL rides our Approval/AuditFinding — see above. Suspend remains available for future flows.)
 
 **Consequences / costs accepted:** heavier dependency surface; **Node ≥22 / ESM-first** (verify the app's build/runtime); Mastra owns its own snapshot/memory tables, running **alongside** (not replacing) our `Approval`/`Conversation` (ledger/Approval stay SoR); and API churn (0.x→1.x) — pin the Mastra version.
+
+## Amendment (2026-12-04): the two-pass extraction is superseded for new processing
+
+[ADR-0046](0046-single-vision-document-analysis-session.md) replaces **"2-pass extraction"** above with one vision-model session that reads page images and returns extraction and per-line classification in one structured result. It is the accepted target, **not yet implemented**: this ADR still describes the running code until the switch ADR-0046 defines.
+
+Superseded once that switch happens:
+
+- Pass 1 transcription to markdown and Pass 2 over the markdown as separate steps, and the rationale that two passes beat structured output from a vision call.
+- The `ocr_markdown` artifact as the audit record and reproducibility anchor. Persisted analysis attempts take that role; historical artifacts stay readable.
+- `IntakeFailure.pass` distinguishing `ocr` from `classify`. The typed-failure principle stays; its shape follows the single session.
+
+Unchanged and carried into ADR-0046:
+
+- the read-only agent with no write tool, and drafts created only by a deterministic application step;
+- only schema-validated structured output crossing into the kernel;
+- classification proposing Category and counterparty identity, never an account or VAT code;
+- durable human-in-the-loop on kernel aggregates, and failures routed to `needs_triage` rather than stranding a Document;
+- non-determinism staying outside the hash chain, with the raw proposal and model identity kept for audit.
+
+ADR-0046 fixes one point this ADR left open: a supplier `create` proposal is a suggestion only, and a Supplier Entity is never created as an automatic consequence of it. See the [ADR-0014 amendment](0014-supplier-memory-and-identity.md#amendment-2026-12-04-seller-facts-are-independent-of-the-supplier-directory).
