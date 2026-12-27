@@ -29,6 +29,15 @@ export function reconcileClassification(
     delete result.customer_proposal;
   }
 
+  // No customer lookup exists, so any customer id is the model's invention;
+  // drafting would book the invoice against whichever entity holds it.
+  if (
+    result.kind === 'new_sales_invoice' &&
+    result.customer_proposal?.mode === 'match'
+  ) {
+    return 'Model proposed an existing customer, but no customer lookup exists';
+  }
+
   if (result.kind === 'new_expense') {
     if (evidence.kind !== 'new_expense') {
       return 'Expense classification has no purchase evidence context';
