@@ -2,7 +2,10 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { Agent } from '@mastra/core/agent'; // resolves to test/mastra-stub.ts
 import { IntentClassifierService } from './intent-classifier.service';
-import { AgentConfigService } from '../../ai/agent-config.service';
+import {
+  AGENT_DEFAULT_OPTIONS,
+  AgentConfigService,
+} from '../../ai/agent-config.service';
 import { AGENT_PROMPTS, DEFAULT_MODEL } from '../../ai/agent-config';
 
 class FakeAgentConfig {
@@ -13,7 +16,7 @@ class FakeAgentConfig {
     });
   }
 
-  resolveModelConfig(): Promise<string> {
+  resolveAgentModel(): Promise<string> {
     return Promise.resolve(DEFAULT_MODEL);
   }
 }
@@ -29,6 +32,13 @@ describe('IntentClassifierService', () => {
       ],
     }).compile();
     service = module.get(IntentClassifierService);
+  });
+
+  it('builds its agent with non-strict structured output', async () => {
+    const agent = await service.buildAgent();
+    expect(
+      (agent as unknown as { defaultOptions: unknown }).defaultOptions,
+    ).toEqual(AGENT_DEFAULT_OPTIONS);
   });
 
   /**

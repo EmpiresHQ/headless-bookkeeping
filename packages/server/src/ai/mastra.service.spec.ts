@@ -16,7 +16,10 @@ import { EstoniaCountryPlugin } from '../plugins/estonia-country.plugin';
 import { CurrencyService } from '../currency/currency.service';
 import { OrganizationService } from '../organization/organization.service';
 import { OrgContextResolver } from '../organization/org-context.resolver';
-import { AgentConfigService } from './agent-config.service';
+import {
+  AGENT_DEFAULT_OPTIONS,
+  AgentConfigService,
+} from './agent-config.service';
 import { CategoryService } from '../categories/category.service';
 import { MastraService } from './mastra.service';
 import { PeriodLockService } from '../reporting-periods/period-lock.service';
@@ -193,6 +196,22 @@ describe('MastraService', () => {
         });
       }
       expect(spy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('agent default options', () => {
+    it('builds every agent with non-strict structured output (AGENT_DEFAULT_OPTIONS)', async () => {
+      const agents = [
+        await service.buildBankMappingAgent(),
+        await service.buildTriageEnrichmentAgent(),
+        await service.buildTriageClassificationAgent(),
+        await service.buildTriageRelevanceAgent(),
+      ];
+      for (const agent of agents) {
+        expect(
+          (agent as unknown as { defaultOptions: unknown }).defaultOptions,
+        ).toEqual(AGENT_DEFAULT_OPTIONS);
+      }
     });
   });
 

@@ -9,14 +9,16 @@
     "start:prod": "node dist/main.js",
     "test": "jest -c jest.config.cjs",
     "test:e2e": "jest --config ./test/jest-e2e.json",
+    "check:mastra-wire": "ts-node --transpile-only scripts/check-mastra-wire.ts",
     "lint": "eslint \"{src,test}/**/*.ts\" --fix",
     "typecheck": "npx @typescript/native-preview -p tsconfig.typecheck.json",
     "openapi:emit": "ts-node --transpile-only src/openapi-emit.ts"
   },
   "dependencies": {
+    "@ai-sdk/openai-compatible": "^2.0.96",
     "@headless-bookkeeping/web": "*",
-    "@mastra/core": "^1.41.0",
-    "@mastra/libsql": "^1.12.1",
+    "@mastra/core": "^1.87.0",
+    "@mastra/libsql": "^1.33.0",
     "@nestjs/common": "^11.0.1",
     "@nestjs/core": "^11.0.1",
     "@nestjs/platform-express": "^11.0.1",
@@ -42,7 +44,7 @@
     "rxjs": "^7.8.1",
     "sharp": "^0.35.2",
     "yargs": "^17.7.2",
-    "zod": "^4.4.3"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@nestjs/cli": "^11.0.0",
