@@ -2,7 +2,18 @@
 
 ## Status
 
-Accepted as the target design (2026-12-04). **Not implemented.** Feasibility on the production endpoint is unproven — see [Untested assumptions](#untested-assumptions). Supersedes the two-pass extraction of [ADR-0024](0024-ai-ingestion-mastra-two-pass-ocr-durable-hitl.md) and the transcription routing of [ADR-0032](0032-docling-pass1-transcription-sidecar.md) for new processing; both keep describing the code that runs today until the switch below.
+Accepted as the target design (2026-12-04). **Partly implemented, not wired to intake** (2026-12-27): intake still runs the two-pass flow. Supersedes the two-pass extraction of [ADR-0024](0024-ai-ingestion-mastra-two-pass-ocr-durable-hitl.md) and the transcription routing of [ADR-0032](0032-docling-pass1-transcription-sidecar.md) for new processing once intake switches.
+
+### What was built, and where it differs from the decision below
+
+- One session with three steps (triage, extraction, classification), called only by `scripts/run-document-analysis.ts`.
+- **No model tools.** The application looks up the supplier and assembles the result; the model supplies judgement only. This replaces the lookup tools described below.
+- **A digital PDF text layer is sent as text**, without page images. Scans, picture pages and text with unmapped glyphs (U+FFFD) are sent as images. This replaces "always page images".
+- A rejected answer is retried with the answer and the reason appended. A lines-versus-total mismatch sends the extraction back once, then is recorded as an issue with confidence 0.
+- Measured on `qwen-cpu-3.8`: digital PDF 47–80 s, the same PDF as images 556 s, photographed receipt 101–149 s. The image path re-reads the pages on every step (233 + 164 + 159 s).
+- Not built: persisted attempts, human edits, the review UI, per-line categories on `Expense`, country-plugin document hints in the triage step.
+
+The [Untested assumptions](#untested-assumptions) below date from 2026-12-04. Vision input with strict structured output has since worked on the production endpoint; image prefix reuse between steps has not been achieved.
 
 ## Context
 
